@@ -110,6 +110,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     load();
   }, []);
 
+  // Sinkronisasi otomatis saat kembali ke tab aplikasi & polling latar belakang berkala
+  useEffect(() => {
+    let lastPullTime = 0;
+    const intervalMs = 20000; // Cek setiap 20 detik jika autoSync aktif
+
+    async function checkAndPullFromSheets() {
+      const now = Date.now();
+      if (now - lastPullTime < 7000) return;
+      if (!db.spreadsheetConfig?.autoSync || !db.spreadsheetConfig?.webAppUrl) return;
+
+      lastPullTime = now;
+      try {
+        const pullRes = await fetch('/api/sheets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'pull',
+            webAppUrl: db.spreadsheetConfig.webAppUrl,
+            autoSync: true,
+          }),
+        });
+        if (pullRes.ok) {
+          const pullJson = await pullRes.json();
+          if (pullJson.ok && pullJson.db) {
+            setDb(pullJson.db);
+            try {
+              localStorage.setItem('eraport_cached_db', JSON.stringify(pullJson.db));
+            } catch {}
+            const syncTime = new Date().toLocaleTimeString('id-ID', {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+            setLastSaved(`Spreadsheet (${syncTime})`);
+          }
+        }
+      } catch (err) {
+        // Abaikan kegagalan jaringan saat polling latar belakang
+      }
+    }
+
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        checkAndPullFromSheets();
+      }
+    }, intervalMs);
+
+    const handleFocus = () => {
+      checkAndPullFromSheets();
+    };
+
+    window.addEventListener('focus', handleFocus);
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') {
+        handleFocus();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVis);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVis);
+    };
+  }, [db.spreadsheetConfig?.autoSync, db.spreadsheetConfig?.webAppUrl]);
+
   const pushToGoogleSheets = useCallback(
     async (
       customUrl?: string,

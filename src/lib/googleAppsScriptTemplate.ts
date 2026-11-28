@@ -49,6 +49,9 @@ function doGet(e) {
     var fullJson = chunks.map(function(r) { return r[0]; }).join('');
     var parsedDb = JSON.parse(fullJson);
 
+    // Otomatis sinkronkan perubahan yang diedit langsung oleh pengguna di sheet-sheet visual
+    mergeHumanEditsFromSheets(ss, parsedDb);
+
     return jsonResponse({
       ok: true,
       empty: false,
@@ -100,6 +103,151 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function onEdit(e) {
+  // Mencatat timestamp saat ada sel yang diedit di Google Spreadsheet
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var dbSheet = ss.getSheetByName('_DB_JSON');
+    if (dbSheet && dbSheet.getLastRow() >= 2) {
+      dbSheet.getRange(2, 3).setValue(new Date().toISOString());
+    }
+  } catch(err) {}
+}
+
+function mergeHumanEditsFromSheets(ss, parsedDb) {
+  if (!parsedDb) return;
+
+  // 1. Baca Perubahan pada Sheet 'Data Sekolah'
+  try {
+    var schoolSheet = ss.getSheetByName('Data Sekolah');
+    if (schoolSheet && schoolSheet.getLastRow() > 1) {
+      var schoolValues = schoolSheet.getRange(2, 1, schoolSheet.getLastRow() - 1, 2).getValues();
+      var s = parsedDb.school || {};
+      schoolValues.forEach(function(row) {
+        var attr = String(row[0] || '').trim();
+        var val = String(row[1] || '').trim();
+        if (!attr) return;
+        if (attr === 'NPSN') s.npsn = val;
+        else if (attr === 'Nama Sekolah') s.namaSekolah = val;
+        else if (attr === 'Jenjang') s.jenjang = val;
+        else if (attr === 'NIS / NSS / NDS') s.nisNssNds = val;
+        else if (attr === 'Alamat Sekolah') s.alamat = val;
+        else if (attr === 'Kode Pos') s.kodePos = val;
+        else if (attr === 'Telepon') s.telepon = val;
+        else if (attr === 'Kelurahan / Desa') s.kelurahan = val;
+        else if (attr === 'Kecamatan') s.kecamatan = val;
+        else if (attr === 'Kabupaten / Kota') s.kabupaten = val;
+        else if (attr === 'Provinsi') s.provinsi = val;
+        else if (attr === 'Website') s.website = val;
+        else if (attr === 'E-mail') s.email = val;
+        else if (attr === 'Dinas Pendidikan') s.dinas = val;
+        else if (attr === 'Kepala Sekolah') s.kepalaSekolah = val;
+        else if (attr === 'NIP Kepala Sekolah') s.nipKepalaSekolah = val;
+        else if (attr === 'Tahun Ajaran Aktif') s.tahunAjaranAktif = val;
+        else if (attr === 'Semester Aktif') s.semesterAktif = val;
+        else if (attr === 'Tanggal Masuk') s.tanggalMasuk = val;
+        else if (attr === 'Tanggal Rapor') s.tanggalRapor = val;
+      });
+      parsedDb.school = s;
+    }
+  } catch(e) {}
+
+  // 2. Baca Perubahan pada Sheet 'Data Siswa'
+  try {
+    var siswaSheet = ss.getSheetByName('Data Siswa');
+    if (siswaSheet && siswaSheet.getLastRow() > 1) {
+      var numCols = Math.min(siswaSheet.getLastColumn(), 25);
+      var siswaValues = siswaSheet.getRange(2, 1, siswaSheet.getLastRow() - 1, numCols).getValues();
+      var existingMap = {};
+      (parsedDb.siswaList || []).forEach(function(st) { existingMap[st.id] = st; });
+
+      siswaValues.forEach(function(r, idx) {
+        var stId = r.length >= 25 && r[24] ? String(r[24]).trim() : '';
+        var st = stId && existingMap[stId] ? existingMap[stId] : null;
+
+        if (st) {
+          if (r[0] !== '') st.urut = Number(r[0]);
+          if (r[2] !== undefined && r[2] !== '') st.nis = String(r[2]);
+          if (r[3] !== undefined && r[3] !== '') st.nisn = String(r[3]);
+          if (r[4] !== undefined && r[4] !== '') st.nama = String(r[4]);
+          if (r[5] !== undefined && r[5] !== '') st.panggilan = String(r[5]);
+          if (r[6] !== undefined && r[6] !== '') st.jk = String(r[6]).toUpperCase().indexOf('P') >= 0 ? 'P' : 'L';
+          if (r[7] !== undefined && r[7] !== '') st.tempatLahir = String(r[7]);
+          if (r[8] !== undefined && r[8] !== '') st.tanggalLahir = String(r[8]);
+          if (r[9] !== undefined && r[9] !== '') st.agama = String(r[9]);
+          if (r[10] !== undefined && r[10] !== '') st.statusKeluarga = String(r[10]);
+          if (r[11] !== undefined && r[11] !== '') st.anakKe = String(r[11]);
+          if (r[12] !== undefined && r[12] !== '') st.dusun = String(r[12]);
+          if (r[13] !== undefined && r[13] !== '') st.rt = String(r[13]);
+          if (r[14] !== undefined && r[14] !== '') st.rw = String(r[14]);
+          if (r[15] !== undefined && r[15] !== '') st.desa = String(r[15]);
+          if (r[16] !== undefined && r[16] !== '') st.kecamatan = String(r[16]);
+          if (r[17] !== undefined && r[17] !== '') st.kabupaten = String(r[17]);
+          if (r[18] !== undefined && r[18] !== '') st.namaAyah = String(r[18]);
+          if (r[19] !== undefined && r[19] !== '') st.namaIbu = String(r[19]);
+          if (r[20] !== undefined && r[20] !== '') st.pekerjaanAyah = String(r[20]);
+          if (r[21] !== undefined && r[21] !== '') st.pekerjaanIbu = String(r[21]);
+          if (r[22] !== undefined && r[22] !== '') st.teleponOrtu = String(r[22]);
+          if (r[23] !== undefined && r[23] !== '') st.namaWali = String(r[23]);
+        } else if (r[4]) {
+          // Siswa baru yang diketik langsung di Google Sheets
+          var newId = 'sis_sheet_' + (idx + 1) + '_' + new Date().getTime();
+          var newSiswa = {
+            id: newId,
+            urut: Number(r[0]) || (idx + 1),
+            kelasId: parsedDb.kelasList && parsedDb.kelasList[0] ? parsedDb.kelasList[0].id : 'kls_5',
+            nis: String(r[2] || ''),
+            nisn: String(r[3] || ''),
+            nama: String(r[4] || ''),
+            panggilan: String(r[5] || ''),
+            jk: String(r[6] || 'L').toUpperCase().indexOf('P') >= 0 ? 'P' : 'L',
+            tempatLahir: String(r[7] || ''),
+            tanggalLahir: String(r[8] || ''),
+            agama: String(r[9] || 'Islam'),
+            statusKeluarga: String(r[10] || 'Anak Kandung'),
+            anakKe: String(r[11] || '1'),
+            dusun: String(r[12] || ''),
+            rt: String(r[13] || ''),
+            rw: String(r[14] || ''),
+            desa: String(r[15] || ''),
+            kecamatan: String(r[16] || ''),
+            kabupaten: String(r[17] || ''),
+            namaAyah: String(r[18] || ''),
+            namaIbu: String(r[19] || ''),
+            pekerjaanAyah: String(r[20] || ''),
+            pekerjaanIbu: String(r[21] || ''),
+            teleponOrtu: String(r[22] || ''),
+            namaWali: String(r[23] || ''),
+            alamatWali: '',
+            teleponWali: '',
+            pekerjaanWali: ''
+          };
+          parsedDb.siswaList.push(newSiswa);
+        }
+      });
+    }
+  } catch(e) {}
+
+  // 3. Baca Perubahan pada Sheet 'Data TP'
+  try {
+    var tpSheet = ss.getSheetByName('Data TP');
+    if (tpSheet && tpSheet.getLastRow() > 1) {
+      var tpValues = tpSheet.getRange(2, 1, tpSheet.getLastRow() - 1, 6).getValues();
+      var tpMap = {};
+      (parsedDb.tpList || []).forEach(function(t) { tpMap[t.id] = t; });
+      tpValues.forEach(function(r) {
+        var tpId = r[5] ? String(r[5]).trim() : '';
+        var t = tpId && tpMap[tpId] ? tpMap[tpId] : null;
+        if (t) {
+          if (r[1]) t.kode = String(r[1]);
+          if (r[2]) t.deskripsi = String(r[2]);
+          if (r[3]) t.semester = String(r[3]);
+        }
+      });
+    }
+  } catch(e) {}
 }
 
 function syncReadableSheets(ss, db, nowIso) {

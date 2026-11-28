@@ -34,6 +34,7 @@ import {
   LogOut,
   CloudUpload,
   GraduationCap,
+  RefreshCw,
 } from 'lucide-react';
 
 interface NavItem {
@@ -59,6 +60,7 @@ export default function HomePage() {
     setSelectedTahunAjaran,
     setSelectedSemester,
     logout,
+    pullFromGoogleSheets,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -404,7 +406,16 @@ export default function HomePage() {
               </select>
             </div>
 
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-200 bg-slate-50 text-slate-600 text-[11px]">
+            <button
+              onClick={() => {
+                if (db.spreadsheetConfig?.webAppUrl) {
+                  pullFromGoogleSheets();
+                }
+              }}
+              disabled={syncingSheets || saving}
+              title="Klik untuk menarik data terbaru dari Google Spreadsheet secara instan"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold transition active:scale-95 cursor-pointer shadow-xs"
+            >
               {saving || syncingSheets ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2b579a]" />
@@ -412,11 +423,11 @@ export default function HomePage() {
                 </>
               ) : (
                 <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Tersimpan {lastSaved ? `(${lastSaved})` : ''}</span>
+                  <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{lastSaved ? `${lastSaved}` : 'Sinkron Spreadsheet'}</span>
                 </>
               )}
-            </div>
+            </button>
           </div>
         </header>
 
