@@ -203,21 +203,39 @@ export function DashboardModule({ onNavigate }: { onNavigate: (tab: string) => v
             <table className="w-full text-xs border-collapse">
               <tbody>
                 {[
-                  ['NPSN', db.school.npsn],
-                  ['Nama Sekolah', db.school.namaSekolah],
-                  ['NIS / NSS / NDS', db.school.nisNssNds],
-                  ['Alamat Sekolah', db.school.alamat],
-                  ['Kelurahan / Desa', db.school.kelurahan],
-                  ['Kecamatan', db.school.kecamatan],
-                  ['Kabupaten / Kota', db.school.kabupaten],
-                  ['Provinsi', db.school.provinsi],
-                  ['Tahun Pelajaran', selectedTahunAjaran],
-                  ['Kelas / Fase', `${currentKelas?.nama} / Fase ${currentKelas?.fase}`],
-                  ['Semester', selectedSemester],
-                  ['Wali Kelas',<>{currentKelas?.waliKelasNama}<br />NUPTK. {currentKelas?.waliKelasNip}</>],
-                  ['Kepala Sekolah',<>{db.school.kepalaSekolah}<br />NUKS. {db.school.nipKepalaSekolah} </>],
-                  ['Tanggal Rapor', db.school.tanggalRapor],
-                ].map(([label, val]) => (
+                  { label: 'NPSN', val: db.school.npsn },
+                  { label: 'Nama Sekolah', val: db.school.namaSekolah },
+                  { label: 'NIS / NSS / NDS', val: db.school.nisNssNds },
+                  { label: 'Alamat Sekolah', val: db.school.alamat },
+                  { label: 'Kelurahan / Desa', val: db.school.kelurahan },
+                  { label: 'Kecamatan', val: db.school.kecamatan },
+                  { label: 'Kabupaten / Kota', val: db.school.kabupaten },
+                  { label: 'Provinsi', val: db.school.provinsi },
+                  { label: 'Tahun Pelajaran', val: selectedTahunAjaran },
+                  { label: 'Kelas / Fase', val: `${currentKelas?.nama} / Fase ${currentKelas?.fase}` },
+                  { label: 'Semester', val: selectedSemester },
+                  {
+                    label: 'Wali Kelas',
+                    val: (
+                      <>
+                        {currentKelas?.waliKelasNama}
+                        <br />
+                        NUPTK. {currentKelas?.waliKelasNip}
+                      </>
+                    ),
+                  },
+                  {
+                    label: 'Kepala Sekolah',
+                    val: (
+                      <>
+                        {db.school.kepalaSekolah}
+                        <br />
+                        NUKS. {db.school.nipKepalaSekolah}
+                      </>
+                    ),
+                  },
+                  { label: 'Tanggal Rapor', val: db.school.tanggalRapor },
+                ].map(({ label, val }) => (
                   <tr key={label} className="border-b border-slate-100 last:border-0">
                     <td className="py-1.5 pr-3 text-slate-500 w-36">{label}</td>
                     <td className="py-1.5 pr-2 text-slate-400 w-3">:</td>
