@@ -3,6 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { useApp } from '@/context/AppContext';
 import { Siswa } from '@/lib/types';
+import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import {
   Users,
   Plus,
@@ -16,15 +17,13 @@ import {
 import * as XLSX from 'xlsx';
 
 export function StudentsModule() {
-  const { db, updateDb, selectedKelasId } = useApp();
+  const { db, updateDb, selectedKelasId, selectedTahunAjaran } = useApp();
   const [search, setSearch] = useState('');
   const [editingStudent, setEditingStudent] = useState<Siswa | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId);
-  const siswaKelas = db.siswaList
-    .filter((s) => s.kelasId === selectedKelasId)
-    .sort((a, b) => a.urut - b.urut);
+  const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const filteredSiswa = siswaKelas.filter(
     (s) =>

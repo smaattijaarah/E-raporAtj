@@ -1232,42 +1232,6 @@
   ],
   "siswaList": [
     {
-      "id": "sis_1795780429178",
-      "urut": 1,
-      "kelasId": "kls_6",
-      "nis": "",
-      "nisn": "",
-      "nama": "SAMSUL RAMDAN",
-      "panggilan": "L",
-      "tempatLahir": "",
-      "tanggalLahir": "2015-01-01",
-      "jk": "L",
-      "agama": "Islam",
-      "statusKeluarga": "Kandung",
-      "anakKe": "1",
-      "dusun": "",
-      "rt": "01",
-      "rw": "01",
-      "desa": "",
-      "kecamatan": "",
-      "kabupaten": "",
-      "namaAyah": "",
-      "namaIbu": "",
-      "dusunOrtu": "",
-      "rtOrtu": "01",
-      "rwOrtu": "01",
-      "desaOrtu": "",
-      "kecamatanOrtu": "",
-      "kabupatenOrtu": "",
-      "teleponOrtu": "",
-      "pekerjaanAyah": "",
-      "pekerjaanIbu": "",
-      "namaWali": "",
-      "alamatWali": "",
-      "teleponWali": "",
-      "pekerjaanWali": ""
-    },
-    {
       "id": "sis_1795784788309",
       "urut": 1,
       "kelasId": "kls_1795783902143",
@@ -1385,8 +1349,8 @@
     "webAppUrl": "https://script.google.com/macros/s/AKfycbwwIPeVqGlbIgUzEAbsH9VS3pIu8FzStrFgMSMVasOfKYf4whCDcfSI04zjyYjJc3XfyQ/exec",
     "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1UGte8YVRHgbO0mz5Kk4G1i0pe7XJMTHQqrTxbKR2I8U/edit",
     "autoSync": true,
-    "lastSyncedAt": "2026-11-28T00:13:45.883Z",
+    "lastSyncedAt": "2026-11-28T11:42:34.985Z",
     "lastSyncStatus": "success",
-    "lastSyncMessage": "Tersinkron ke Google Spreadsheet (NILAI RAPOR 2627)"
+    "lastSyncMessage": "Berhasil memuat data dari Google Spreadsheet (NILAI RAPOR 2627)"
   }
 }

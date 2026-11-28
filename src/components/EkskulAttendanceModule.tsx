@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { KehadiranCatatanSiswa, NilaiEkskulSiswa } from '@/lib/types';
+import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import { CalendarCheck, Trophy, Plus, Trash2, Sparkles } from 'lucide-react';
 
 export function EkskulAttendanceModule() {
@@ -10,9 +11,7 @@ export function EkskulAttendanceModule() {
   const [subTab, setSubTab] = useState<'kehadiran' | 'ekskul'>('kehadiran');
   const [newEkskulName, setNewEkskulName] = useState('');
 
-  const siswaKelas = db.siswaList
-    .filter((s) => s.kelasId === selectedKelasId)
-    .sort((a, b) => a.urut - b.urut);
+  const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const activeEkskuls = db.ekskulList
     .filter((e) => e.aktif)

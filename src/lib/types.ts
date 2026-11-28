@@ -32,6 +32,7 @@ export interface SchoolProfile {
   kepalaSekolah: string;
   nipKepalaSekolah: string;
   tahunAjaranAktif: string;
+  daftarTahunAjaran?: string[];
   semesterAktif: '1 (Satu)' | '2 (Dua)';
   tanggalMasuk: string;
   tanggalRapor: string;
@@ -83,10 +84,21 @@ export interface TujuanPembelajaran {
   deskripsi: string;
 }
 
+export interface RiwayatKelasSiswa {
+  tahunAjaran: string; // e.g. "2024/2025"
+  kelasId: string;     // e.g. "kls_5" or "kls_6"
+  urut?: number;
+  status: 'aktif' | 'naik' | 'tinggal' | 'lulus' | 'pindah' | 'keluar';
+  catatan?: string;
+  tanggal?: string;
+}
+
 export interface Siswa {
   id: string;
   urut: number;
   kelasId: string;
+  status?: 'aktif' | 'lulus' | 'mutasi' | 'keluar';
+  riwayatKelas?: RiwayatKelasSiswa[];
   nis: string;
   nisn: string;
   nama: string;

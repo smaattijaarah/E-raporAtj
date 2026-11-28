@@ -7,6 +7,7 @@ import {
   generateKokurikulerDescriptions,
 } from '@/lib/grading';
 import { Siswa } from '@/lib/types';
+import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import {
   Printer,
   BookOpen,
@@ -64,9 +65,7 @@ export function PrintCenterModule() {
   const { db, selectedKelasId, selectedTahunAjaran, selectedSemester } = useApp();
 
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId) || db.kelasList[0];
-  const siswaKelas = db.siswaList
-    .filter((s) => s.kelasId === selectedKelasId)
-    .sort((a, b) => a.urut - b.urut);
+  const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const [docType, setDocType] = useState<PrintDocType>('rapor');
   const [printMode, setPrintMode] = useState<'single' | 'all'>('single');

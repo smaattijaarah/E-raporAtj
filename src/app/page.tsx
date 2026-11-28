@@ -13,6 +13,8 @@ import { KokurikulerModule } from '@/components/KokurikulerModule';
 import { EkskulAttendanceModule } from '@/components/EkskulAttendanceModule';
 import { LegerChartModule } from '@/components/LegerChartModule';
 import { PrintCenterModule } from '@/components/PrintCenterModule';
+import { ClassPromotionModule } from '@/components/ClassPromotionModule';
+import { getAvailableTahunAjaran } from '@/lib/studentUtils';
 import {
   LayoutDashboard,
   Settings,
@@ -31,6 +33,7 @@ import {
   X,
   LogOut,
   CloudUpload,
+  GraduationCap,
 } from 'lucide-react';
 
 interface NavItem {
@@ -103,6 +106,13 @@ export default function HomePage() {
       label: 'Data Peserta Didik',
       group: 'Data Master',
       icon: Users,
+      roles: ['admin', 'wali_kelas'],
+    },
+    {
+      id: 'kenaikan-kelas',
+      label: 'Kenaikan & Arsip Kelas',
+      group: 'Data Master',
+      icon: GraduationCap,
       roles: ['admin', 'wali_kelas'],
     },
     {
@@ -380,13 +390,18 @@ export default function HomePage() {
 
             <div className="hidden md:flex items-center border border-slate-300 rounded bg-white px-2 py-1">
               <span className="text-slate-500 mr-1.5">Tahun:</span>
-              <input
-                type="text"
+              <select
                 value={selectedTahunAjaran}
-                readOnly={currentUser.role !== 'admin'}
+                disabled={currentUser.role !== 'admin'}
                 onChange={(e) => setSelectedTahunAjaran(e.target.value)}
-                className="w-20 font-semibold text-slate-800 bg-transparent outline-none"
-              />
+                className="font-semibold text-slate-800 bg-transparent outline-none cursor-pointer"
+              >
+                {getAvailableTahunAjaran(db.school).map((ta) => (
+                  <option key={ta} value={ta}>
+                    {ta}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-200 bg-slate-50 text-slate-600 text-[11px]">
@@ -411,6 +426,7 @@ export default function HomePage() {
           {effectiveTab === 'pengaturan' && <SettingsModule />}
           {effectiveTab === 'spreadsheet' && <SpreadsheetSyncPanel />}
           {effectiveTab === 'siswa' && <StudentsModule />}
+          {effectiveTab === 'kenaikan-kelas' && <ClassPromotionModule />}
           {effectiveTab === 'tp' && <TPModule />}
           {effectiveTab === 'nilai-mapel' && <SubjectGradingModule />}
           {effectiveTab === 'kokurikuler' && <KokurikulerModule />}

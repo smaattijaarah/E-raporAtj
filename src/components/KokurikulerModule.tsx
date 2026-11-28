@@ -4,15 +4,14 @@ import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { generateKokurikulerDescriptions } from '@/lib/grading';
 import { KegiatanKokurikuler, NilaiKokurikulerSiswa } from '@/lib/types';
+import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import { Award, Plus, Trash2, Sparkles, Sliders } from 'lucide-react';
 
 export function KokurikulerModule() {
   const { db, updateDb, selectedKelasId, selectedTahunAjaran, selectedSemester } = useApp();
   const [showConfig, setShowConfig] = useState(true);
 
-  const siswaKelas = db.siswaList
-    .filter((s) => s.kelasId === selectedKelasId)
-    .sort((a, b) => a.urut - b.urut);
+  const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const currentConfig: KegiatanKokurikuler =
     db.kokurikulerConfigs.find(

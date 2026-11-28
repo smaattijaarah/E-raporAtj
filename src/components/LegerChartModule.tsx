@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
+import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import { BarChart3, Download, Table2, FileText } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -11,9 +12,7 @@ export function LegerChartModule() {
   const [subTab, setSubTab] = useState<'leger' | 'rekap' | 'grafik'>('leger');
 
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId);
-  const siswaKelas = db.siswaList
-    .filter((s) => s.kelasId === selectedKelasId)
-    .sort((a, b) => a.urut - b.urut);
+  const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const [selectedSiswaId, setSelectedSiswaId] = useState<string>(
     siswaKelas[0]?.id || 'sis_1'

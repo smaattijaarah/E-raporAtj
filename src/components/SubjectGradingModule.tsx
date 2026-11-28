@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
+import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import { NilaiMapelSiswa } from '@/lib/types';
 import {
   FileSpreadsheet,
@@ -46,9 +47,7 @@ export function SubjectGradingModule() {
   const activeMapel =
     availableMapels.find((m) => m.id === selectedMapelId) || availableMapels[0];
 
-  const siswaKelas = db.siswaList
-    .filter((s) => s.kelasId === selectedKelasId)
-    .sort((a, b) => a.urut - b.urut);
+  const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const tpForMapel = db.tpList
     .filter(

@@ -3,6 +3,7 @@
 import React from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
+import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import {
   Users,
   BookOpen,
@@ -19,9 +20,7 @@ export function DashboardModule({ onNavigate }: { onNavigate: (tab: string) => v
   const { db, selectedKelasId, selectedTahunAjaran, selectedSemester, currentUser } = useApp();
 
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId) || db.kelasList[0];
-  const siswaKelas = db.siswaList
-    .filter((s) => s.kelasId === selectedKelasId)
-    .sort((a, b) => a.urut - b.urut);
+  const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const activeMapels = db.mapelList
     .filter((m) => m.aktif && m.jenjang.includes(db.school.jenjang))
