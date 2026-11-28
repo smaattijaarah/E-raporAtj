@@ -95,7 +95,11 @@ export async function POST(req: NextRequest) {
           })`,
         },
       };
-      saveDatabase(mergedDb);
+      try {
+        saveDatabase(mergedDb);
+      } catch (saveErr) {
+        console.warn('Non-fatal error saving db locally:', saveErr);
+      }
       return NextResponse.json({
         ok: true,
         db: mergedDb,
@@ -150,7 +154,11 @@ export async function POST(req: NextRequest) {
         lastSyncMessage: `Tersinkron ke Google Spreadsheet (${json.spreadsheetName || 'Online'})`,
       },
     };
-    saveDatabase(updatedDb);
+    try {
+      saveDatabase(updatedDb);
+    } catch (saveErr) {
+      console.warn('Non-fatal error saving db locally:', saveErr);
+    }
 
     return NextResponse.json({
       ok: true,

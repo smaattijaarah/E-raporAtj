@@ -83,6 +83,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
 
           setDb(data);
+          try {
+            localStorage.setItem('eraport_cached_db', JSON.stringify(data));
+          } catch {}
           setSelectedTahunAjaran(data.school.tahunAjaranAktif || '2025/2026');
           setSelectedSemester(data.school.semesterAktif || '1 (Satu)');
 
@@ -258,6 +261,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await new Promise((r) => setTimeout(r, 10));
     if (nextState) {
       const stateToSave: AppDatabase = nextState;
+      try {
+        localStorage.setItem('eraport_cached_db', JSON.stringify(stateToSave));
+      } catch {}
       try {
         await fetch('/api/db', {
           method: 'POST',

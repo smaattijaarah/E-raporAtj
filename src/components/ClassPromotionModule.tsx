@@ -353,9 +353,6 @@ export function ClassPromotionModule() {
           </div>
           <div>
             <h1 className="text-lg font-bold text-slate-800">Kenaikan Kelas & Arsip Riwayat Siswa</h1>
-            <p className="text-xs text-slate-500">
-              Kelola penempatan siswa dinamis antar kelas per tahun ajaran, status kelulusan, dan arsip riwayat belajar.
-            </p>
           </div>
         </div>
 
