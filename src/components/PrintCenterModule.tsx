@@ -7,7 +7,7 @@ import {
   generateKokurikulerDescriptions,
 } from '@/lib/grading';
 import { Siswa } from '@/lib/types';
-import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
+import { filterSiswaByKelasAndYear, normalizeDateToYMD } from '@/lib/studentUtils';
 import {
   Printer,
   BookOpen,
@@ -39,6 +39,7 @@ const FONT_FAMILY_MAP: Record<PrintFontFamily, string> = {
 
 function formatIndonesianDate(isoDate: string): string {
   if (!isoDate) return '-';
+  const cleanYmd = normalizeDateToYMD(isoDate);
   const months = [
     'Januari',
     'Februari',
@@ -53,7 +54,7 @@ function formatIndonesianDate(isoDate: string): string {
     'November',
     'Desember',
   ];
-  const parts = isoDate.split('-');
+  const parts = cleanYmd.split('-');
   if (parts.length !== 3) return isoDate;
   const year = parts[0];
   const monthIdx = parseInt(parts[1], 10) - 1;

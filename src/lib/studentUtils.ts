@@ -66,3 +66,89 @@ export function getAvailableTahunAjaran(school?: Partial<SchoolProfile>): string
   }
   return defaults;
 }
+
+/**
+ * Menormalkan tanggal dari berbagai format (Google Sheet Date object, ISO, DD/MM/YYYY, dsb.)
+ * ke format standar HTML5 & database: 'YYYY-MM-DD'
+ */
+export function normalizeDateToYMD(val: any): string {
+  if (!val) return '';
+  const str = String(val).trim();
+  if (!str) return '';
+
+  // 1. Sudah format YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return str;
+  }
+
+  // 2. Format ISO Timestamp: 2012-05-12T...
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    return str.substring(0, 10);
+  }
+
+  // 3. Format DD/MM/YYYY atau DD-MM-YYYY (Indonesia)
+  const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmyMatch) {
+    const d = dmyMatch[1].padStart(2, '0');
+    const m = dmyMatch[2].padStart(2, '0');
+    const y = dmyMatch[3];
+    return `${y}-${m}-${d}`;
+  }
+
+  // 4. Format YYYY/MM/DD
+  const ymdMatch = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (ymdMatch) {
+    const y = ymdMatch[1];
+    const m = ymdMatch[2].padStart(2, '0');
+    const d = ymdMatch[3].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  // 5. Excel Serial Number (misal 41041)
+  if (/^\d{5}$/.test(str)) {
+    const serial = Number(str);
+    const date = new Date((serial - 25569) * 86400 * 1000);
+    if (!isNaN(date.getTime())) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+  }
+
+  // 6. Tanggal teks bahasa Indonesia (contoh: "12 Mei 2012")
+  const idMonths: Record<string, string> = {
+    januari: '01', jan: '01',
+    februari: '02', feb: '02',
+    maret: '03', mar: '03',
+    april: '04', apr: '04',
+    mei: '05',
+    juni: '06', jun: '06',
+    juli: '07', jul: '07',
+    agustus: '08', agu: '08', ags: '08',
+    september: '09', sep: '09',
+    oktober: '10', okt: '10',
+    november: '11', nov: '11',
+    desember: '12', des: '12',
+  };
+  const parts = str.toLowerCase().split(/[\s,]+/);
+  if (parts.length >= 3) {
+    const d = parts[0].padStart(2, '0');
+    const m = idMonths[parts[1]];
+    const y = parts[2];
+    if (m && /^\d{4}$/.test(y)) {
+      return `${y}-${m}-${d}`;
+    }
+  }
+
+  // 7. Fallback coba Date constructor
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  return str;
+}

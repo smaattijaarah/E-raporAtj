@@ -3,7 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { useApp } from '@/context/AppContext';
 import { Siswa } from '@/lib/types';
-import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
+import { filterSiswaByKelasAndYear, normalizeDateToYMD } from '@/lib/studentUtils';
 import {
   Users,
   Plus,
@@ -221,7 +221,7 @@ export function StudentsModule() {
               nama: String(nama),
               panggilan: String(row['Nama Panggilan'] || row['5'] || ''),
               tempatLahir: String(row['Tempat Lahir'] || row['Tempat'] || row['6'] || ''),
-              tanggalLahir: String(row['Tanggal Lahir'] || row['7'] || '2015-01-01'),
+              tanggalLahir: normalizeDateToYMD(row['Tanggal Lahir'] || row['7'] || '2015-01-01'),
               jk: (String(row['L/P'] || row['8'] || 'L').toUpperCase() === 'P' ? 'P' : 'L') as
                 | 'L'
                 | 'P',
@@ -406,7 +406,7 @@ export function StudentsModule() {
                 <td className="p-1.5 border border-slate-200">
                   <input
                     type="date"
-                    value={s.tanggalLahir}
+                    value={normalizeDateToYMD(s.tanggalLahir)}
                     onChange={(e) => handleUpdateField(s.id, 'tanggalLahir', e.target.value)}
                     className="w-full px-1 py-1 rounded border border-transparent hover:border-slate-300 focus:border-indigo-500 outline-none"
                   />
