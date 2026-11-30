@@ -104,7 +104,7 @@ export function LoginScreen() {
           )}
           <div className="flex items-center gap-2">
             <span className="font-bold tracking-wide">
-              {db.school.appTitle || 'e-RAPOR KMPM'}
+              {db.school.appTitle || 'e-RAPOR'}
             </span>
             {db.school.namaSekolah && (
               <>
@@ -193,11 +193,11 @@ export function LoginScreen() {
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/30 text-amber-300 text-[10px] font-bold uppercase tracking-wider">
                     <span>
-                      {db.school.appTitle || 'e-RAPOR KMPM'} • {db.school.jenjang}
+                      {db.school.appTitle || 'e-RAPOR'} • {db.school.jenjang}
                     </span>
                   </div>
                   <h1 className="text-xl md:text-2xl font-bold text-white mt-1 leading-tight">
-                    {db.school.namaSekolah || db.school.appTitle || 'e-RAPOR KMPM'}
+                    {db.school.namaSekolah || db.school.appTitle || 'e-RAPOR'}
                   </h1>
                   <p className="text-xs text-slate-300 mt-0.5">
                     {db.school.npsn ? (
@@ -396,7 +396,7 @@ export function LoginScreen() {
 
       {/* Footer */}
       <footer className="px-6 py-3 text-center text-[11px] text-slate-500 border-t border-slate-300/80 bg-white">
-        {db.school.appTitle || 'e-RAPOR KMPM'} —{' '}
+        {db.school.appTitle || 'e-RAPOR'} —{' '}
         {db.school.appSubtitle || 'Sistem Informasi Penilaian Kurikulum Merdeka'}
         {db.school.namaSekolah ? ` • ${db.school.namaSekolah}` : ''}
       </footer>
