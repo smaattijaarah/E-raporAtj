@@ -12,6 +12,7 @@ import {
   Sliders,
   RotateCcw,
   FileSpreadsheet,
+  Sparkles,
 } from 'lucide-react';
 import { Kelas, KKTPRange, MataPelajaran, ScoreColumnConfig, User } from '@/lib/types';
 import { SpreadsheetSyncPanel } from '@/components/SpreadsheetSyncPanel';
@@ -262,57 +263,85 @@ export function SettingsModule() {
 
       {/* TAB 1: IDENTITAS SEKOLAH */}
       {subTab === 'sekolah' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-          <h2 className="text-lg font-bold text-slate-800 mb-1">
-            Identitas Sekolah
-          </h2>
+        <div className="space-y-6">
+          {/* KARTU PENGATURAN KATA SAPAAN DESKRIPSI RAPOR */}
+          <div className="bg-gradient-to-r from-indigo-50 via-white to-blue-50 rounded-xl border-2 border-indigo-200 shadow-sm p-5">
+            <div className="flex items-center gap-2 mb-2 text-indigo-900 font-bold text-base">
+              <Sparkles className="w-5 h-5 text-indigo-600" />
+              Kata Sapaan & Format Nama Siswa di Deskripsi Rapor
+            </div>
+            <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+              Atur kata sapaan yang akan otomatis disematkan di awal deskripsi capaian kompetensi nilai akademik dan kokurikuler siswa (contoh: <em>Ananda</em>, <em>Siswa</em>, <em>Santri</em>, atau kosongkan).
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Kata Sapaan (Default: Ananda)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Contoh: Ananda (default)"
+                    value={db.school.sapaanDeskripsi ?? ''}
+                    onChange={(e) => handleSchoolChange('sapaanDeskripsi', e.target.value)}
+                    className="flex-1 px-3.5 py-2.5 rounded-lg border-2 border-indigo-200 bg-white text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition"
+                  />
+                  {db.school.sapaanDeskripsi && (
+                    <button
+                      type="button"
+                      onClick={() => handleSchoolChange('sapaanDeskripsi', '')}
+                      className="px-3 py-2 text-xs font-semibold text-slate-500 hover:text-rose-600 bg-white border border-slate-200 rounded-lg"
+                      title="Reset ke default Ananda"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="p-3.5 rounded-lg bg-indigo-50/70 border border-indigo-100">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block mb-1">
+                  Pratinjau Hasil Cetak Rapor:
+                </span>
+                <p className="text-xs text-slate-700 italic font-medium leading-relaxed">
+                  &ldquo;{(db.school.sapaanDeskripsi?.trim() || 'Ananda')} Ahmad Fauzi menunjukkan penguasaan yang sangat baik dalam memahami konsep...&rdquo;
+                </p>
+              </div>
+            </div>
+          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Judul Aplikasi
-              </label>
-              <input
-                type="text"
-                placeholder="Mis: e-RAPOR KMPM"
-                value={db.school.appTitle ?? 'e-RAPOR KMPM'}
-                onChange={(e) => handleSchoolChange('appTitle', e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-bold text-[#1b2a41] focus:ring-2 focus:ring-indigo-500 outline-none"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Subjudul
-              </label>
-              <input
-                type="text"
-                placeholder="Mis: Sistem Informasi Penilaian & Rapor Kurikulum Merdeka"
-                value={
-                  db.school.appSubtitle ??
-                  'Sistem Informasi Penilaian & Rapor Kurikulum Merdeka'
-                }
-                onChange={(e) => handleSchoolChange('appSubtitle', e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Kata Sapaan di Deskripsi Rapor
-              </label>
-              <input
-                type="text"
-                placeholder="Ananda"
-                value={db.school.sapaanDeskripsi ?? ''}
-                onChange={(e) => handleSchoolChange('sapaanDeskripsi', e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-              />
-              <p className="text-[11px] text-slate-500 mt-1">
-                Kosongkan untuk memakai &quot;Ananda&quot;. Contoh hasil:{' '}
-                <em>
-                  {(db.school.sapaanDeskripsi?.trim() || 'Ananda')} Ahmad Fauzi sangat baik dalam ...
-                </em>
-              </p>
-            </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+            <h2 className="text-lg font-bold text-slate-800 mb-4">
+              Identitas Sekolah
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Judul Aplikasi
+                </label>
+                <input
+                  type="text"
+                  placeholder="Mis: e-RAPOR KMPM"
+                  value={db.school.appTitle ?? 'e-RAPOR KMPM'}
+                  onChange={(e) => handleSchoolChange('appTitle', e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-bold text-[#1b2a41] focus:ring-2 focus:ring-indigo-500 outline-none"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Subjudul
+                </label>
+                <input
+                  type="text"
+                  placeholder="Mis: Sistem Informasi Penilaian & Rapor Kurikulum Merdeka"
+                  value={
+                    db.school.appSubtitle ??
+                    'Sistem Informasi Penilaian & Rapor Kurikulum Merdeka'
+                  }
+                  onChange={(e) => handleSchoolChange('appSubtitle', e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                />
+              </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Jenjang Pendidikan
@@ -549,6 +578,7 @@ export function SettingsModule() {
               </div>
             </div>
           </div>
+        </div>
         </div>
       )}
 
