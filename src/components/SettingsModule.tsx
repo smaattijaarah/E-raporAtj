@@ -271,17 +271,17 @@ export function SettingsModule() {
               Kata Sapaan & Format Nama Siswa di Deskripsi Rapor
             </div>
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              Atur kata sapaan yang akan otomatis disematkan di awal deskripsi capaian kompetensi nilai akademik dan kokurikuler siswa (contoh: <em>Ananda</em>, <em>Siswa</em>, <em>Santri</em>, atau kosongkan).
+              Atur kata sapaan yang akan otomatis disematkan di awal deskripsi capaian kompetensi nilai akademik dan kokurikuler siswa.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Kata Sapaan (Default: Ananda)
+                  Kata Sapaan
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    placeholder="Contoh: Ananda (default)"
+                    placeholder="Ananda (default)"
                     value={db.school.sapaanDeskripsi ?? ''}
                     onChange={(e) => handleSchoolChange('sapaanDeskripsi', e.target.value)}
                     className="flex-1 px-3.5 py-2.5 rounded-lg border-2 border-indigo-200 bg-white text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition"
@@ -321,8 +321,8 @@ export function SettingsModule() {
                 </label>
                 <input
                   type="text"
-                  placeholder="Mis: e-RAPOR KMPM"
-                  value={db.school.appTitle ?? 'e-RAPOR KMPM'}
+                  placeholder="Mis: e-RAPOR ATJ"
+                  value={db.school.appTitle ?? 'e-RAPOR ATJ'}
                   onChange={(e) => handleSchoolChange('appTitle', e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-bold text-[#1b2a41] focus:ring-2 focus:ring-indigo-500 outline-none"
                 />
