@@ -43,7 +43,10 @@ export function LegerChartModule() {
       const tps = db.tpList.filter(
         (t) => t.mapelId === m.id && (t.kelasId === 'ALL' || t.kelasId === selectedKelasId)
       );
-      const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList);
+      const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList, {
+        namaSiswa: s.nama,
+        sapaan: db.school.sapaanDeskripsi,
+      });
       scoresByMapel[m.id] = {
         nilaiAkhir: calc.nilaiAkhir,
         tertinggi: calc.capaianTertinggi,

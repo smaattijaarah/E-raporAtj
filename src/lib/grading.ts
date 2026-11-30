@@ -50,11 +50,40 @@ export interface CalculatedSubjectGrade {
  * - Berapapun nilai yang dimasukkan akan dihitung rata-ratanya dan dibulatkan (ROUND(AVERAGE(...), 0)).
  * - Capaian Maksimal & Minimum otomatis diambil dari TP tertinggi & terendah, atau dari pilihan TP/manual.
  */
+/** Ubah nama menjadi Proper Case, contoh: "AHMAD fauzi" -> "Ahmad Fauzi" */
+export function toProperCase(name: string): string {
+  return (name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/(^|[\s\-'.])([a-z\u00C0-\u024F])/g, (_m, p1, p2) => p1 + p2.toUpperCase());
+}
+
+export interface DescriptionPersonalization {
+  namaSiswa?: string;
+  sapaan?: string; // kosong -> "Ananda"
+}
+
+/** Menghasilkan subjek kalimat, contoh: "Ananda Ahmad Fauzi" */
+export function buildSubjekDeskripsi(opts?: DescriptionPersonalization): string {
+  const sapaan = opts?.sapaan?.trim() || 'Ananda';
+  const nama = toProperCase(opts?.namaSiswa || '');
+  return nama ? `${sapaan} ${nama}` : sapaan;
+}
+
+/** "Sangat baik dalam X" -> "Ananda Ahmad Fauzi sangat baik dalam X" */
+function personalizeCapaian(text: string, opts?: DescriptionPersonalization): string {
+  if (!text || !opts) return text;
+  const lowered = text.charAt(0).toLowerCase() + text.slice(1);
+  return `${buildSubjekDeskripsi(opts)} ${lowered}`;
+}
+
 export function calculateSubjectGrade(
   nilaiRecord: NilaiMapelSiswa | undefined,
   tpForMapel: TujuanPembelajaran[],
   activeScoreColumns: ScoreColumnConfig[],
-  kktpList: KKTPRange[]
+  kktpList: KKTPRange[],
+  personalization?: DescriptionPersonalization
 ): CalculatedSubjectGrade {
   if (!nilaiRecord) {
     return {
@@ -180,6 +209,16 @@ export function calculateSubjectGrade(
     capaianTerendah = `${kktp.awalanDeskripsi}${tpForMapel[0].deskripsi}`;
   }
 
+  // Tambahkan sapaan + nama siswa pada deskripsi otomatis (deskripsi manual tidak diubah)
+  if (personalization) {
+    if (!nilaiRecord.deskripsiTertinggiManual?.trim()) {
+      capaianTertinggi = personalizeCapaian(capaianTertinggi, personalization);
+    }
+    if (!nilaiRecord.deskripsiTerendahManual?.trim()) {
+      capaianTerendah = personalizeCapaian(capaianTerendah, personalization);
+    }
+  }
+
   return {
     nilaiAkhir,
     jumlahKomponenTerisi: allScores.length,
@@ -204,7 +243,8 @@ export function calculateSubjectGrade(
  */
 export function generateKokurikulerDescriptions(
   config: KegiatanKokurikuler | undefined,
-  nilai: NilaiKokurikulerSiswa | undefined
+  nilai: NilaiKokurikulerSiswa | undefined,
+  personalization?: DescriptionPersonalization
 ): {
   kalimatPembuka: string;
   kalimatDimensi: string[];
@@ -227,7 +267,9 @@ export function generateKokurikulerDescriptions(
   }
 
   const capaian = nilai?.capaianUmum || 'baik';
-  const kalimatPembuka = `Ananda menunjukkan capaian yang ${capaian} dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler: ${config.namaKegiatan}.`;
+  const subjek = buildSubjekDeskripsi(personalization);
+  const sapaanKecil = (personalization?.sapaan?.trim() || 'Ananda').toLowerCase();
+  const kalimatPembuka = `${subjek} menunjukkan capaian yang ${capaian} dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler: ${config.namaKegiatan}.`;
 
   const kalimatDimensi: string[] = [];
   for (const dim of config.dimensiTerpilih) {
@@ -242,7 +284,7 @@ export function generateKokurikulerDescriptions(
       }
     }
     if (parts.length > 0) {
-      kalimatDimensi.push(`Pada dimensi ${dim.dimensiNama}, ananda ${parts.join(', ')}.`);
+      kalimatDimensi.push(`Pada dimensi ${dim.dimensiNama}, ${sapaanKecil} ${parts.join(', ')}.`);
     }
   }
 

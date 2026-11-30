@@ -266,7 +266,10 @@ export function PrintCenterModule() {
                 n.tahunAjaran === selectedTahunAjaran &&
                 n.semester === selectedSemester
             );
-            const kokuDesc = generateKokurikulerDescriptions(kokurikulerConfig, kokuRec);
+            const kokuDesc = generateKokurikulerDescriptions(kokurikulerConfig, kokuRec, {
+              namaSiswa: siswa.nama,
+              sapaan: db.school.sapaanDeskripsi,
+            });
 
             const ekskulRec = db.nilaiEkskul.find(
               (e) =>
@@ -379,7 +382,8 @@ export function PrintCenterModule() {
                         rec,
                         tps,
                         db.scoreColumns,
-                        db.kktpList
+                        db.kktpList,
+                        { namaSiswa: siswa.nama, sapaan: db.school.sapaanDeskripsi }
                       );
 
                       const sameDesc =

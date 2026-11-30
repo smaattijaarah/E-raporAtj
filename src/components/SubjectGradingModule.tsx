@@ -398,7 +398,10 @@ export function SubjectGradingModule() {
                   n.tahunAjaran === selectedTahunAjaran &&
                   n.semester === selectedSemester
               );
-              const calc = calculateSubjectGrade(rec, tpForMapel, db.scoreColumns, db.kktpList);
+              const calc = calculateSubjectGrade(rec, tpForMapel, db.scoreColumns, db.kktpList, {
+                namaSiswa: s.nama,
+                sapaan: db.school.sapaanDeskripsi,
+              });
 
               return (
                 <tr key={s.id} className="hover:bg-slate-50">
@@ -566,7 +569,10 @@ export function SubjectGradingModule() {
                   n.tahunAjaran === selectedTahunAjaran &&
                   n.semester === selectedSemester
               );
-              const calc = calculateSubjectGrade(rec, tpForMapel, db.scoreColumns, db.kktpList);
+              const calc = calculateSubjectGrade(rec, tpForMapel, db.scoreColumns, db.kktpList, {
+                namaSiswa: siswa?.nama,
+                sapaan: db.school.sapaanDeskripsi,
+              });
 
               return (
                 <>

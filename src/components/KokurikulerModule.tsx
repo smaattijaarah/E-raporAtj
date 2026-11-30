@@ -372,7 +372,10 @@ export function KokurikulerModule() {
                   n.tahunAjaran === selectedTahunAjaran &&
                   n.semester === selectedSemester
               );
-              const desc = generateKokurikulerDescriptions(currentConfig, rec);
+              const desc = generateKokurikulerDescriptions(currentConfig, rec, {
+                namaSiswa: s.nama,
+                sapaan: db.school.sapaanDeskripsi,
+              });
 
               return (
                 <tr key={s.id} className="hover:bg-slate-50">

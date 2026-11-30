@@ -33,6 +33,7 @@ export interface SchoolProfile {
   nipKepalaSekolah: string;
   tahunAjaranAktif: string;
   daftarTahunAjaran?: string[];
+  sapaanDeskripsi?: string; // Kata sapaan di deskripsi rapor (kosong = "Ananda")
   semesterAktif: '1 (Satu)' | '2 (Dua)';
   tanggalMasuk: string;
   tanggalRapor: string;

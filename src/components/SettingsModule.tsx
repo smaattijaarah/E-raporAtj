@@ -297,6 +297,24 @@ export function SettingsModule() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Kata Sapaan di Deskripsi Rapor
+              </label>
+              <input
+                type="text"
+                placeholder="Ananda"
+                value={db.school.sapaanDeskripsi ?? ''}
+                onChange={(e) => handleSchoolChange('sapaanDeskripsi', e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Kosongkan untuk memakai &quot;Ananda&quot;. Contoh hasil:{' '}
+                <em>
+                  {(db.school.sapaanDeskripsi?.trim() || 'Ananda')} Ahmad Fauzi sangat baik dalam ...
+                </em>
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Jenjang Pendidikan
               </label>
               <select
