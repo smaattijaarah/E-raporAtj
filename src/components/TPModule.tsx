@@ -1,27 +1,30 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
+import { filterActiveMapelsForUser } from '@/lib/dbMerge';
 import { TujuanPembelajaran } from '@/lib/types';
 import { ListChecks, Plus, Trash2 } from 'lucide-react';
 
 export function TPModule() {
   const { db, updateDb, selectedKelasId, selectedSemester, currentUser } = useApp();
 
-  const availableMapels = db.mapelList
-    .filter((m) => {
-      if (!m.aktif) return false;
-      if (currentUser?.role === 'guru_mapel' && currentUser.mapelIds?.length) {
-        return currentUser.mapelIds.includes(m.id);
-      }
-      return true;
-    })
-    .sort((a, b) => a.urutan - b.urutan);
+  const availableMapels = filterActiveMapelsForUser(
+    db.mapelList,
+    db.school.jenjang,
+    currentUser
+  );
 
   const [selectedMapelId, setSelectedMapelId] = useState<string>(
     availableMapels[0]?.id || 'mp_paibp'
   );
   const [newDeskripsi, setNewDeskripsi] = useState('');
+
+  useEffect(() => {
+    if (availableMapels.length > 0 && !availableMapels.some((m) => m.id === selectedMapelId)) {
+      setSelectedMapelId(availableMapels[0].id);
+    }
+  }, [availableMapels, selectedMapelId]);
 
   const activeMapel =
     availableMapels.find((m) => m.id === selectedMapelId) || availableMapels[0];

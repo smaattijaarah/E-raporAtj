@@ -3,6 +3,14 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { AppDatabase, User } from '@/lib/types';
 import { initialDatabase } from '@/lib/seed';
+import {
+  applyDatabasePatch,
+  DatabasePatch,
+  extractDatabasePatch,
+  getAllowedKelasForUser,
+  isPatchEmpty,
+  mergeDatabasePatches,
+} from '@/lib/dbMerge';
 
 interface AppContextType {
   db: AppDatabase;
@@ -21,6 +29,7 @@ interface AppContextType {
   logout: () => void;
   updateDb: (updater: (prev: AppDatabase) => AppDatabase) => Promise<void>;
   resetDb: () => Promise<void>;
+  syncLatestData: (options?: { silent?: boolean }) => Promise<{ ok: boolean; message: string }>;
   pushToGoogleSheets: (customUrl?: string, customAutoSync?: boolean) => Promise<{ ok: boolean; message: string }>;
   pullFromGoogleSheets: (customUrl?: string) => Promise<{ ok: boolean; message: string }>;
   testGoogleSheetsConnection: (customUrl: string) => Promise<{ ok: boolean; message: string; spreadsheetUrl?: string }>;
@@ -38,7 +47,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [selectedKelasId, setSelectedKelasId] = useState<string>('kls_5');
   const [selectedTahunAjaran, setSelectedTahunAjaran] = useState<string>('2025/2026');
   const [selectedSemester, setSelectedSemester] = useState<'1 (Satu)' | '2 (Dua)'>('1 (Satu)');
-  const syncTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const dbRef = useRef<AppDatabase>(initialDatabase);
+  const dbFlushTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const sheetSyncTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingDbPatchRef = useRef<DatabasePatch>({});
+  const pendingSheetPatchRef = useRef<DatabasePatch>({});
+  const syncInFlightRef = useRef<boolean>(false);
+
+  const commitLocalDb = useCallback((next: AppDatabase) => {
+    dbRef.current = next;
+    setDb(next);
+    try {
+      localStorage.setItem('eraport_cached_db', JSON.stringify(next));
+    } catch {}
+    // Pastikan currentUser ikut terbarui jika Admin mengubah hak akses / mapelnya
+    setCurrentUser((prevUser) => {
+      if (!prevUser) return null;
+      const updatedUser = next.users.find((u) => u.id === prevUser.id);
+      return updatedUser || prevUser;
+    });
+  }, []);
 
   useEffect(() => {
     const title = db.school.appTitle?.trim() || 'e-RAPOR KMPM';
@@ -82,6 +111,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           }
 
+          dbRef.current = data;
           setDb(data);
           try {
             localStorage.setItem('eraport_cached_db', JSON.stringify(data));
@@ -93,10 +123,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (savedUserId) {
             const foundUser = data.users.find((u) => u.id === savedUserId) || null;
             setCurrentUser(foundUser);
+            const allowedKelas = getAllowedKelasForUser(data.kelasList, foundUser);
             if (foundUser?.role === 'wali_kelas' && foundUser.kelasId) {
               setSelectedKelasId(foundUser.kelasId);
-            } else if (data.kelasList.length > 0) {
-              const defaultKls = data.kelasList.find((k) => k.id === 'kls_5') || data.kelasList[0];
+            } else if (allowedKelas.length > 0) {
+              const defaultKls =
+                allowedKelas.find((k) => k.id === 'kls_5') || allowedKelas[0];
               setSelectedKelasId(defaultKls.id);
             }
           }
@@ -110,54 +142,106 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     load();
   }, []);
 
-  // Sinkronisasi otomatis saat kembali ke tab aplikasi & polling latar belakang berkala
-  useEffect(() => {
-    let lastPullTime = 0;
-    const intervalMs = 20000; // Cek setiap 20 detik jika autoSync aktif
+  const syncLatestData = useCallback(
+    async (options?: { silent?: boolean }): Promise<{ ok: boolean; message: string }> => {
+      if (syncInFlightRef.current) {
+        return { ok: true, message: 'Sinkronisasi sedang berjalan.' };
+      }
+      const silent = options?.silent ?? false;
+      const latestConfig = dbRef.current.spreadsheetConfig;
+      const useSheets = Boolean(latestConfig?.autoSync && latestConfig?.webAppUrl);
 
-    async function checkAndPullFromSheets() {
-      const now = Date.now();
-      if (now - lastPullTime < 7000) return;
-      if (!db.spreadsheetConfig?.autoSync || !db.spreadsheetConfig?.webAppUrl) return;
+      syncInFlightRef.current = true;
+      if (!silent) setSyncingSheets(true);
 
-      lastPullTime = now;
       try {
-        const pullRes = await fetch('/api/sheets', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'pull',
-            webAppUrl: db.spreadsheetConfig.webAppUrl,
-            autoSync: true,
-          }),
-        });
-        if (pullRes.ok) {
-          const pullJson = await pullRes.json();
-          if (pullJson.ok && pullJson.db) {
-            setDb(pullJson.db);
-            try {
-              localStorage.setItem('eraport_cached_db', JSON.stringify(pullJson.db));
-            } catch {}
-            const syncTime = new Date().toLocaleTimeString('id-ID', {
-              hour: '2-digit',
-              minute: '2-digit',
-            });
-            setLastSaved(`Spreadsheet (${syncTime})`);
+        let remoteDb: AppDatabase | null = null;
+        let sourceLabel = 'Server';
+
+        if (useSheets && latestConfig?.webAppUrl) {
+          const pullRes = await fetch('/api/sheets', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'pull',
+              webAppUrl: latestConfig.webAppUrl,
+              autoSync: true,
+            }),
+          });
+          if (pullRes.ok) {
+            const pullJson = await pullRes.json();
+            if (pullJson.ok && pullJson.db) {
+              remoteDb = pullJson.db;
+              sourceLabel = 'Spreadsheet';
+            }
+          }
+        } else {
+          const res = await fetch('/api/db', { cache: 'no-store' });
+          if (res.ok) {
+            remoteDb = await res.json();
+            sourceLabel = 'Server';
           }
         }
-      } catch (err) {
-        // Abaikan kegagalan jaringan saat polling latar belakang
+
+        if (remoteDb) {
+          // Pertahankan edit lokal yang masih menunggu pengiriman agar tidak hilang tertimpa
+          const localPending = mergeDatabasePatches(
+            pendingDbPatchRef.current,
+            pendingSheetPatchRef.current
+          );
+          const merged = isPatchEmpty(localPending)
+            ? remoteDb
+            : applyDatabasePatch(remoteDb, localPending);
+
+          commitLocalDb(merged);
+          const syncTime = new Date().toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          setLastSaved(`${sourceLabel} (${syncTime})`);
+          return {
+            ok: true,
+            message: `Data terbaru berhasil dimuat dari ${sourceLabel}.`,
+          };
+        }
+
+        return { ok: false, message: 'Tidak ada pembaruan dari server.' };
+      } catch (err: any) {
+        return {
+          ok: false,
+          message: err?.message || 'Gagal menyinkronkan data terbaru.',
+        };
+      } finally {
+        syncInFlightRef.current = false;
+        if (!silent) setSyncingSheets(false);
       }
+    },
+    [commitLocalDb]
+  );
+
+  // Sinkronisasi otomatis setiap 10 detik & saat jendela aplikasi aktif (baik lokal/server maupun Google Spreadsheet)
+  useEffect(() => {
+    let lastPullTime = 0;
+    const intervalMs = 10000;
+
+    async function pollLatest() {
+      const now = Date.now();
+      if (now - lastPullTime < 4000) return;
+      // Jangan timpa saat user sedang mengetik dan antrean save lokal belum selesai
+      if (!isPatchEmpty(pendingDbPatchRef.current)) return;
+
+      lastPullTime = now;
+      await syncLatestData({ silent: true });
     }
 
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        checkAndPullFromSheets();
+        pollLatest();
       }
     }, intervalMs);
 
     const handleFocus = () => {
-      checkAndPullFromSheets();
+      pollLatest();
     };
 
     window.addEventListener('focus', handleFocus);
@@ -173,7 +257,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVis);
     };
-  }, [db.spreadsheetConfig?.autoSync, db.spreadsheetConfig?.webAppUrl]);
+  }, [syncLatestData]);
 
   const pushToGoogleSheets = useCallback(
     async (
@@ -187,12 +271,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'push',
-            webAppUrl: customUrl || db.spreadsheetConfig?.webAppUrl,
+            webAppUrl: customUrl || dbRef.current.spreadsheetConfig?.webAppUrl,
             autoSync:
               customAutoSync !== undefined
                 ? customAutoSync
-                : db.spreadsheetConfig?.autoSync,
-            db,
+                : dbRef.current.spreadsheetConfig?.autoSync,
+            db: dbRef.current,
           }),
         });
         const json = await res.json();
@@ -203,7 +287,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         }
         if (json.db) {
-          setDb(json.db);
+          pendingSheetPatchRef.current = {};
+          commitLocalDb(json.db);
         }
         const now = new Date();
         setLastSaved(
@@ -227,7 +312,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSyncingSheets(false);
       }
     },
-    [db]
+    [commitLocalDb]
   );
 
   const pullFromGoogleSheets = useCallback(
@@ -239,7 +324,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'pull',
-            webAppUrl: customUrl || db.spreadsheetConfig?.webAppUrl,
+            webAppUrl: customUrl || dbRef.current.spreadsheetConfig?.webAppUrl,
           }),
         });
         const json = await res.json();
@@ -250,7 +335,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         }
         if (json.db) {
-          setDb(json.db);
+          pendingDbPatchRef.current = {};
+          pendingSheetPatchRef.current = {};
+          commitLocalDb(json.db);
         }
         const now = new Date();
         setLastSaved(
@@ -274,7 +361,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSyncingSheets(false);
       }
     },
-    [db.spreadsheetConfig?.webAppUrl]
+    [commitLocalDb]
   );
 
   const testGoogleSheetsConnection = useCallback(
@@ -315,74 +402,122 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const updateDb = useCallback(async (updater: (prev: AppDatabase) => AppDatabase) => {
-    setSaving(true);
-    let nextState: AppDatabase | null = null;
-    setDb((prev) => {
-      nextState = updater(prev);
-      return nextState;
-    });
+  const updateDb = useCallback(
+    async (updater: (prev: AppDatabase) => AppDatabase) => {
+      const prevState = dbRef.current;
+      const nextState = updater(prevState);
+      if (nextState === prevState) return;
 
-    await new Promise((r) => setTimeout(r, 10));
-    if (nextState) {
-      const stateToSave: AppDatabase = nextState;
-      try {
-        localStorage.setItem('eraport_cached_db', JSON.stringify(stateToSave));
-      } catch {}
-      try {
-        await fetch('/api/db', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: stateToSave }),
-        });
-        const now = new Date();
-        setLastSaved(
-          now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-        );
+      const patch = extractDatabasePatch(prevState, nextState);
+      commitLocalDb(nextState);
 
-        // If autoSync to Google Spreadsheet is enabled, debounce push by 1.5s so rapid typing doesn't spam Google
-        if (
-          stateToSave.spreadsheetConfig?.autoSync &&
-          stateToSave.spreadsheetConfig?.webAppUrl
-        ) {
-          if (syncTimerRef.current) {
-            clearTimeout(syncTimerRef.current);
-          }
-          syncTimerRef.current = setTimeout(async () => {
-            setSyncingSheets(true);
-            try {
-              const res = await fetch('/api/sheets', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  action: 'push',
-                  webAppUrl: stateToSave.spreadsheetConfig?.webAppUrl,
-                  autoSync: true,
-                  db: stateToSave,
-                }),
-              });
-              if (res.ok) {
-                const syncNow = new Date();
-                setLastSaved(
-                  `Spreadsheet (${syncNow.toLocaleTimeString('id-ID', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })})`
-                );
-              }
-            } catch (e) {
-              console.warn('Auto-sync ke Google Spreadsheet tertunda:', e);
-            } finally {
-              setSyncingSheets(false);
-            }
-          }, 1500);
-        }
-      } catch (e) {
-        console.error('Failed to save DB:', e);
+      if (isPatchEmpty(patch)) return;
+
+      pendingDbPatchRef.current = mergeDatabasePatches(pendingDbPatchRef.current, patch);
+      pendingSheetPatchRef.current = mergeDatabasePatches(pendingSheetPatchRef.current, patch);
+
+      // Debounce penyimpanan ke /api/db (300ms) menggunakan mode merge_patch agar tidak menimpa input guru lain
+      if (dbFlushTimerRef.current) {
+        clearTimeout(dbFlushTimerRef.current);
       }
-    }
-    setSaving(false);
-  }, []);
+      setSaving(true);
+      dbFlushTimerRef.current = setTimeout(async () => {
+        const patchToSend = pendingDbPatchRef.current;
+        pendingDbPatchRef.current = {};
+        try {
+          const res = await fetch('/api/db', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'merge_patch', patch: patchToSend }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.db) {
+              // Gabungkan data server terbaru + antrean ketikan lokal terbaru (jika ada yang baru masuk saat fetch berjalan)
+              const merged = isPatchEmpty(pendingDbPatchRef.current)
+                ? json.db
+                : applyDatabasePatch(json.db, pendingDbPatchRef.current);
+              commitLocalDb(merged);
+            }
+          }
+          const now = new Date();
+          setLastSaved(
+            now.toLocaleTimeString('id-ID', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            })
+          );
+        } catch (e) {
+          // Kembalikan patch ke antrean jika gagal sementara
+          pendingDbPatchRef.current = mergeDatabasePatches(
+            patchToSend,
+            pendingDbPatchRef.current
+          );
+          console.error('Failed to save DB patch:', e);
+        } finally {
+          setSaving(false);
+        }
+      }, 300);
+
+      // Jika autoSync ke Google Spreadsheet aktif, debounce merge_push 1.5s agar hemat kuota & aman antar guru
+      if (
+        nextState.spreadsheetConfig?.autoSync &&
+        nextState.spreadsheetConfig?.webAppUrl
+      ) {
+        if (sheetSyncTimerRef.current) {
+          clearTimeout(sheetSyncTimerRef.current);
+        }
+        sheetSyncTimerRef.current = setTimeout(async () => {
+          const sheetPatchToSend = pendingSheetPatchRef.current;
+          pendingSheetPatchRef.current = {};
+          setSyncingSheets(true);
+          try {
+            const res = await fetch('/api/sheets', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'merge_push',
+                webAppUrl: dbRef.current.spreadsheetConfig?.webAppUrl,
+                autoSync: true,
+                patch: sheetPatchToSend,
+                db: dbRef.current,
+              }),
+            });
+            if (res.ok) {
+              const json = await res.json();
+              if (json.db) {
+                const pendingNow = mergeDatabasePatches(
+                  pendingDbPatchRef.current,
+                  pendingSheetPatchRef.current
+                );
+                const merged = isPatchEmpty(pendingNow)
+                  ? json.db
+                  : applyDatabasePatch(json.db, pendingNow);
+                commitLocalDb(merged);
+              }
+              const syncNow = new Date();
+              setLastSaved(
+                `Spreadsheet (${syncNow.toLocaleTimeString('id-ID', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })})`
+              );
+            }
+          } catch (e) {
+            pendingSheetPatchRef.current = mergeDatabasePatches(
+              sheetPatchToSend,
+              pendingSheetPatchRef.current
+            );
+            console.warn('Auto-sync ke Google Spreadsheet tertunda:', e);
+          } finally {
+            setSyncingSheets(false);
+          }
+        }, 1500);
+      }
+    },
+    [commitLocalDb]
+  );
 
   const resetDb = useCallback(async () => {
     setSaving(true);
@@ -394,18 +529,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       if (res.ok) {
         const json = await res.json();
-        setDb(json.db);
+        pendingDbPatchRef.current = {};
+        pendingSheetPatchRef.current = {};
+        commitLocalDb(json.db);
         setLastSaved('Reset ke Data Awal');
       }
     } finally {
       setSaving(false);
     }
-  }, []);
+  }, [commitLocalDb]);
 
   const authenticate = useCallback(
     (username: string, password: string): { ok: boolean; error?: string } => {
       const cleanUser = username.trim().toLowerCase();
-      const found = db.users.find((u) => u.username.trim().toLowerCase() === cleanUser);
+      const found = dbRef.current.users.find(
+        (u) => u.username.trim().toLowerCase() === cleanUser
+      );
       if (!found) {
         return { ok: false, error: 'Username tidak ditemukan.' };
       }
@@ -415,12 +554,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setCurrentUser(found);
       localStorage.setItem('eraport_auth_user_id', found.id);
+      const allowedKelas = getAllowedKelasForUser(dbRef.current.kelasList, found);
       if (found.role === 'wali_kelas' && found.kelasId) {
         setSelectedKelasId(found.kelasId);
+      } else if (allowedKelas.length > 0) {
+        setSelectedKelasId((prev) =>
+          allowedKelas.some((k) => k.id === prev) ? prev : allowedKelas[0].id
+        );
       }
       return { ok: true };
     },
-    [db.users]
+    []
   );
 
   const logout = useCallback(() => {
@@ -447,6 +591,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         logout,
         updateDb,
         resetDb,
+        syncLatestData,
         pushToGoogleSheets,
         pullFromGoogleSheets,
         testGoogleSheetsConnection,

@@ -323,10 +323,11 @@ function syncReadableSheets(ss, db, nowIso) {
       u.nip || '',
       u.role,
       u.kelasId || '',
-      (u.mapelIds || []).join(', ')
+      (u.mapelIds || []).join(', '),
+      (u.kelasIds || []).join(', ')
     ];
   });
-  writeTableToSheet(ss, 'Akun Guru', ['ID', 'Nama Lengkap', 'Username', 'Password', 'NIP', 'Role', 'Kelas ID', 'Mapel ID'], userRows);
+  writeTableToSheet(ss, 'Akun Guru', ['ID', 'Nama Lengkap', 'Username', 'Password', 'NIP', 'Role', 'Kelas ID', 'Mapel ID', 'Kelas Mengajar ID'], userRows);
 
   // C. Sheet: Mata Pelajaran
   var mapelRows = (db.mapelList || []).map(function(m) {

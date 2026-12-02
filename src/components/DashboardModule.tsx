@@ -4,6 +4,7 @@ import React from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
+import { getPrintableMapelsForClass } from '@/lib/dbMerge';
 import {
   Users,
   BookOpen,
@@ -22,9 +23,7 @@ export function DashboardModule({ onNavigate }: { onNavigate: (tab: string) => v
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId) || db.kelasList[0];
   const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
-  const activeMapels = db.mapelList
-    .filter((m) => m.aktif && m.jenjang.includes(db.school.jenjang))
-    .sort((a, b) => a.urutan - b.urutan);
+  const activeMapels = getPrintableMapelsForClass(db, selectedKelasId);
 
   // 1. Data Siswa Completeness
   const totalSiswaFields = siswaKelas.length * 8;
@@ -328,14 +327,51 @@ export function DashboardModule({ onNavigate }: { onNavigate: (tab: string) => v
           <div className="p-4 space-y-3">
             <div className="space-y-1.5">
               {[
-                { id: 'siswa', label: 'Kelola Data Siswa', icon: Users },
-                { id: 'tp', label: 'Kelola Data TP', icon: ListChecks },
-                { id: 'nilai-mapel', label: 'Input Nilai Mata Pelajaran', icon: FileSpreadsheet },
-                { id: 'kokurikuler', label: 'Input Nilai Kokurikuler', icon: Award },
-                { id: 'kehadiran-ekskul', label: 'Input Kehadiran & Ekskul', icon: CalendarCheck },
-                { id: 'leger', label: 'Lihat Leger & Grafik Nilai', icon: Table2 },
-                { id: 'cetak', label: 'Cetak Rapor & Dokumen PDF', icon: Printer },
-              ].map((btn) => {
+                {
+                  id: 'siswa',
+                  label: 'Kelola Data Siswa',
+                  icon: Users,
+                  roles: ['admin', 'wali_kelas'],
+                },
+                {
+                  id: 'tp',
+                  label: 'Kelola Data TP',
+                  icon: ListChecks,
+                  roles: ['admin', 'wali_kelas', 'guru_mapel'],
+                },
+                {
+                  id: 'nilai-mapel',
+                  label: 'Input Nilai Mata Pelajaran',
+                  icon: FileSpreadsheet,
+                  roles: ['admin', 'wali_kelas', 'guru_mapel'],
+                },
+                {
+                  id: 'kokurikuler',
+                  label: 'Input Nilai Kokurikuler',
+                  icon: Award,
+                  roles: ['admin', 'wali_kelas'],
+                },
+                {
+                  id: 'kehadiran-ekskul',
+                  label: 'Input Kehadiran & Ekskul',
+                  icon: CalendarCheck,
+                  roles: ['admin', 'wali_kelas'],
+                },
+                {
+                  id: 'leger',
+                  label: 'Lihat Leger & Grafik Nilai',
+                  icon: Table2,
+                  roles: ['admin', 'wali_kelas', 'guru_mapel'],
+                },
+                {
+                  id: 'cetak',
+                  label: 'Cetak Rapor & Dokumen PDF',
+                  icon: Printer,
+                  roles: ['admin', 'wali_kelas'],
+                },
+              ]
+                .filter((btn) => !currentUser || btn.roles.includes(currentUser.role))
+                .map((btn) => {
                 const Icon = btn.icon;
                 return (
                   <button

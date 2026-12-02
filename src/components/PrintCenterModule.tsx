@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import {
   calculateSubjectGrade,
@@ -8,6 +8,7 @@ import {
 } from '@/lib/grading';
 import { Siswa } from '@/lib/types';
 import { filterSiswaByKelasAndYear, normalizeDateToYMD } from '@/lib/studentUtils';
+import { getPrintableMapelsForClass, isMapelPilihanIncluded } from '@/lib/dbMerge';
 import {
   Printer,
   BookOpen,
@@ -19,6 +20,9 @@ import {
   Users,
   User,
   Type,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 
 type PrintDocType =
@@ -63,7 +67,19 @@ function formatIndonesianDate(isoDate: string): string {
 }
 
 export function PrintCenterModule() {
-  const { db, selectedKelasId, selectedTahunAjaran, selectedSemester } = useApp();
+  const {
+    db,
+    updateDb,
+    selectedKelasId,
+    selectedTahunAjaran,
+    selectedSemester,
+    syncLatestData,
+    syncingSheets,
+  } = useApp();
+
+  useEffect(() => {
+    syncLatestData({ silent: true });
+  }, [syncLatestData]);
 
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId) || db.kelasList[0];
   const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
@@ -75,9 +91,46 @@ export function PrintCenterModule() {
     siswaKelas[0]?.id || 'sis_1'
   );
 
-  const activeMapels = db.mapelList
-    .filter((m) => m.aktif && m.jenjang.includes(db.school.jenjang))
+  const allPilihanMapels = db.mapelList
+    .filter(
+      (m) =>
+        m.aktif &&
+        (!m.jenjang?.length || m.jenjang.includes(db.school.jenjang)) &&
+        m.kelompok === 'Pilihan'
+    )
     .sort((a, b) => a.urutan - b.urutan);
+
+  const activeMapels = getPrintableMapelsForClass(db, selectedKelasId);
+
+  const handleToggleMapelPilihan = (mapelId: string, checked: boolean) => {
+    updateDb((prev) => ({
+      ...prev,
+      raporMapelPilihanConfig: {
+        ...(prev.raporMapelPilihanConfig || {}),
+        [selectedKelasId]: {
+          ...((prev.raporMapelPilihanConfig || {})[selectedKelasId] || {}),
+          [mapelId]: checked,
+        },
+      },
+    }));
+  };
+
+  const handleSetAllPilihan = (checked: boolean) => {
+    const patch: Record<string, boolean> = {};
+    allPilihanMapels.forEach((m) => {
+      patch[m.id] = checked;
+    });
+    updateDb((prev) => ({
+      ...prev,
+      raporMapelPilihanConfig: {
+        ...(prev.raporMapelPilihanConfig || {}),
+        [selectedKelasId]: {
+          ...((prev.raporMapelPilihanConfig || {})[selectedKelasId] || {}),
+          ...patch,
+        },
+      },
+    }));
+  };
 
   const activeEkskuls = db.ekskulList
     .filter((e) => e.aktif)
@@ -171,6 +224,16 @@ export function PrintCenterModule() {
             )}
 
             <button
+              onClick={() => syncLatestData()}
+              disabled={syncingSheets}
+              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+              title="Tarik nilai terbaru dari Guru Mapel dan Spreadsheet"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingSheets ? 'animate-spin' : ''}`} />
+              Segarkan Nilai Mapel
+            </button>
+
+            <button
               onClick={handlePrint}
               className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md"
             >
@@ -179,6 +242,128 @@ export function PrintCenterModule() {
             </button>
           </div>
         </div>
+
+        {/* Ceklis Mata Pelajaran Pilihan untuk Cetak Rapor Kelas Ini */}
+        {allPilihanMapels.length > 0 && (
+          <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <span className="font-bold text-indigo-950">
+                  Ceklis Mata Pelajaran Pilihan untuk Cetak Rapor — Kelas {currentKelas?.nama}:
+                </span>
+                <span className="text-[11px] text-indigo-700 block sm:inline sm:ml-2">
+                  (Hilangkan ceklis jika mapel pilihan tidak dicetak di kelas ini)
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => handleSetAllPilihan(true)}
+                  className="text-indigo-700 hover:underline"
+                >
+                  Ceklis Semua
+                </button>
+                <span className="text-slate-300">|</span>
+                <button
+                  type="button"
+                  onClick={() => handleSetAllPilihan(false)}
+                  className="text-rose-600 hover:underline"
+                >
+                  Kosongkan Ceklis
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {allPilihanMapels.map((m) => {
+                const checked = isMapelPilihanIncluded(
+                  db.raporMapelPilihanConfig,
+                  selectedKelasId,
+                  m
+                );
+                return (
+                  <label
+                    key={m.id}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition select-none ${
+                      checked
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => handleToggleMapelPilihan(m.id, e.target.checked)}
+                      className="w-3.5 h-3.5 accent-white cursor-pointer"
+                    />
+                    <span>
+                      {m.nama} ({m.kode})
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Status Kelengkapan Nilai per Mapel (otomatis tergabung dari Guru Mapel & Wali Kelas) */}
+        {siswaKelas.length > 0 && activeMapels.length > 0 && (
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-700">
+                Status Data Nilai Masuk — Kelas {currentKelas?.nama} ({siswaKelas.length} Siswa):
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Otomatis menggabungkan nilai inputan Guru Mapel &amp; Wali Kelas
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {activeMapels.map((m) => {
+                const filledCount = siswaKelas.filter((s) => {
+                  const rec = db.nilaiMapel.find(
+                    (n) =>
+                      n.siswaId === s.id &&
+                      n.mapelId === m.id &&
+                      n.kelasId === selectedKelasId &&
+                      n.tahunAjaran === selectedTahunAjaran &&
+                      n.semester === selectedSemester
+                  );
+                  const tps = db.tpList.filter(
+                    (t) =>
+                      t.mapelId === m.id &&
+                      (t.kelasId === 'ALL' || t.kelasId === selectedKelasId)
+                  );
+                  const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList);
+                  return calc.nilaiAkhir !== null;
+                }).length;
+                const complete = filledCount === siswaKelas.length;
+                const partial = filledCount > 0 && filledCount < siswaKelas.length;
+                return (
+                  <span
+                    key={m.id}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                      complete
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : partial
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-white text-slate-500 border-slate-200'
+                    }`}
+                    title={`${m.nama}: ${filledCount} dari ${siswaKelas.length} siswa sudah memiliki nilai`}
+                  >
+                    {complete ? (
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                    ) : partial ? (
+                      <AlertCircle className="w-3 h-3 text-amber-600" />
+                    ) : null}
+                    <span>{m.kode}</span>
+                    <span className="opacity-75">
+                      ({filledCount}/{siswaKelas.length})
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Document Type Selector Tabs */}
         <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
@@ -570,6 +755,9 @@ export function PrintCenterModule() {
                 <div className="text-xs avoid-break space-y-6">
                   <div className="grid grid-cols-2">
                     <div className="text-center">
+                      <p className="invisible" aria-hidden="true">
+                        &nbsp;
+                      </p>
                       <p className="mb-14">Orang Tua Murid</p>
                       <p className="font-bold underline">
                         {siswa.namaAyah || siswa.namaIbu || '....................................'}
@@ -577,7 +765,8 @@ export function PrintCenterModule() {
                     </div>
                     <div className="text-center">
                       <p>
-                        {db.school.kabupaten}, {formatIndonesianDate(db.school.tanggalRapor)}
+                        {db.school.kabupaten ? `${db.school.kabupaten}, ` : ''}
+                        {formatIndonesianDate(db.school.tanggalRapor)}
                       </p>
                       <p className="mb-14">Wali Kelas</p>
                       <p className="font-bold underline">{currentKelas?.waliKelasNama}</p>

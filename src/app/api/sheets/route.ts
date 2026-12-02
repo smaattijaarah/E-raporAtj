@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, saveDatabase } from '@/lib/db';
+import { applyDatabasePatch, DatabasePatch, isPatchEmpty } from '@/lib/dbMerge';
 import { AppDatabase } from '@/lib/types';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const action: 'push' | 'pull' | 'test' = body.action || 'push';
+    const action: 'push' | 'merge_push' | 'pull' | 'test' = body.action || 'push';
     const currentDb = getDatabase();
     const webAppUrl: string =
       body.webAppUrl?.trim() || currentDb.spreadsheetConfig?.webAppUrl?.trim() || '';
@@ -108,8 +109,32 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Default action === 'push'
-    const dbToPush: AppDatabase = body.db ? { ...currentDb, ...body.db } : currentDb;
+    // Action === 'merge_push' or 'push'
+    let baseDb: AppDatabase = body.db ? { ...currentDb, ...body.db } : currentDb;
+
+    // Jika mode merge_push (sinkronisasi otomatis guru mapel / wali kelas), tarik dulu data terbaru dari Google Sheets
+    // lalu gabungkan hanya bagian/nilai yang berubah agar tidak saling menimpa antar guru!
+    if (action === 'merge_push' && body.patch && !isPatchEmpty(body.patch as DatabasePatch)) {
+      try {
+        const loadUrl = `${webAppUrl}${webAppUrl.includes('?') ? '&' : '?'}action=load`;
+        const cloudRes = await fetch(loadUrl, { method: 'GET', redirect: 'follow' });
+        const cloudText = await cloudRes.text();
+        const cloudJson = JSON.parse(cloudText);
+        if (cloudJson?.ok && !cloudJson?.empty && cloudJson?.db) {
+          baseDb = applyDatabasePatch(
+            { ...currentDb, ...cloudJson.db },
+            body.patch as DatabasePatch
+          );
+        } else {
+          baseDb = applyDatabasePatch(baseDb, body.patch as DatabasePatch);
+        }
+      } catch {
+        // Jika gagal tarik cloud saat merge, tetap gunakan baseDb + patch lokal
+        baseDb = applyDatabasePatch(baseDb, body.patch as DatabasePatch);
+      }
+    }
+
+    const dbToPush: AppDatabase = baseDb;
     const res = await fetch(webAppUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },

@@ -1,15 +1,27 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
-import { BarChart3, Download, Table2, FileText } from 'lucide-react';
+import { getPrintableMapelsForClass } from '@/lib/dbMerge';
+import { BarChart3, Download, Table2, FileText, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 export function LegerChartModule() {
-  const { db, selectedKelasId, selectedTahunAjaran, selectedSemester } = useApp();
+  const {
+    db,
+    selectedKelasId,
+    selectedTahunAjaran,
+    selectedSemester,
+    syncLatestData,
+    syncingSheets,
+  } = useApp();
   const [subTab, setSubTab] = useState<'leger' | 'rekap' | 'grafik'>('leger');
+
+  useEffect(() => {
+    syncLatestData({ silent: true });
+  }, [syncLatestData]);
 
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId);
   const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
@@ -18,9 +30,7 @@ export function LegerChartModule() {
     siswaKelas[0]?.id || 'sis_1'
   );
 
-  const activeMapels = db.mapelList
-    .filter((m) => m.aktif && m.jenjang.includes(db.school.jenjang))
-    .sort((a, b) => a.urutan - b.urutan);
+  const activeMapels = getPrintableMapelsForClass(db, selectedKelasId);
 
   // Compute all grades & totals
   const rawRows = siswaKelas.map((s) => {
@@ -139,12 +149,22 @@ export function LegerChartModule() {
           </button>
         </div>
 
-        <button
-          onClick={handleExportLegerExcel}
-          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm"
-        >
-          <Download className="w-4 h-4" /> Export Leger ke Excel (.xlsx)
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => syncLatestData()}
+            disabled={syncingSheets}
+            className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingSheets ? 'animate-spin' : ''}`} />
+            Segarkan Nilai
+          </button>
+          <button
+            onClick={handleExportLegerExcel}
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+          >
+            <Download className="w-4 h-4" /> Export Leger ke Excel (.xlsx)
+          </button>
+        </div>
       </div>
 
       {/* TAB 1: LEGER NILAI */}

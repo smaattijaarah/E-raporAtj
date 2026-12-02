@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, saveDatabase, resetDatabase } from '@/lib/db';
+import { applyDatabasePatch, DatabasePatch } from '@/lib/dbMerge';
 import { AppDatabase } from '@/lib/types';
 
 export async function GET() {
@@ -15,10 +16,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, db });
     }
     const currentDb = getDatabase();
-    const updatedDb: AppDatabase = {
-      ...currentDb,
-      ...(body.data || body),
-    };
+    let updatedDb: AppDatabase;
+
+    if (body?.action === 'merge_patch' && body?.patch) {
+      updatedDb = applyDatabasePatch(currentDb, body.patch as DatabasePatch);
+    } else {
+      updatedDb = {
+        ...currentDb,
+        ...(body.data || body),
+      };
+    }
+
     let savedDb = updatedDb;
     try {
       savedDb = saveDatabase(updatedDb);

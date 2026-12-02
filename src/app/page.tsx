@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { LoginScreen } from '@/components/LoginScreen';
 import { DashboardModule } from '@/components/DashboardModule';
@@ -15,6 +15,7 @@ import { LegerChartModule } from '@/components/LegerChartModule';
 import { PrintCenterModule } from '@/components/PrintCenterModule';
 import { ClassPromotionModule } from '@/components/ClassPromotionModule';
 import { getAvailableTahunAjaran } from '@/lib/studentUtils';
+import { getAllowedKelasForUser } from '@/lib/dbMerge';
 import {
   LayoutDashboard,
   Settings,
@@ -60,12 +61,60 @@ export default function HomePage() {
     setSelectedTahunAjaran,
     setSelectedSemester,
     logout,
-    pullFromGoogleSheets,
+    syncLatestData,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+
+  const HOMEROOM_ONLY_TABS = new Set([
+    'siswa',
+    'kenaikan-kelas',
+    'kokurikuler',
+    'kehadiran-ekskul',
+    'cetak',
+  ]);
+  const isHomeroomLocked =
+    currentUser?.role === 'wali_kelas' &&
+    Boolean(currentUser.kelasId) &&
+    HOMEROOM_ONLY_TABS.has(activeTab);
+
+  const allowedKelasList = getAllowedKelasForUser(
+    db.kelasList,
+    currentUser,
+    isHomeroomLocked ? 'homeroom' : 'teaching'
+  );
+
+  // Pastikan kelas terpilih selalu sesuai dengan izin akses akun & tab aktif
+  useEffect(() => {
+    if (!currentUser || allowedKelasList.length === 0) return;
+    if (isHomeroomLocked && currentUser.kelasId) {
+      if (selectedKelasId !== currentUser.kelasId) {
+        setSelectedKelasId(currentUser.kelasId);
+      }
+    } else if (!allowedKelasList.some((k) => k.id === selectedKelasId)) {
+      if (currentUser.role === 'wali_kelas' && currentUser.kelasId) {
+        setSelectedKelasId(currentUser.kelasId);
+      } else {
+        setSelectedKelasId(allowedKelasList[0].id);
+      }
+    }
+  }, [
+    currentUser,
+    allowedKelasList,
+    selectedKelasId,
+    setSelectedKelasId,
+    isHomeroomLocked,
+  ]);
+
+  // Tarik nilai terbaru otomatis saat membuka tab laporan / cetak / input nilai / dashboard
+  useEffect(() => {
+    if (!currentUser) return;
+    if (['cetak', 'leger', 'dashboard', 'nilai-mapel'].includes(activeTab)) {
+      syncLatestData({ silent: true });
+    }
+  }, [activeTab, currentUser, syncLatestData]);
 
   if (loading) {
     return (
@@ -177,6 +226,10 @@ export default function HomePage() {
 
   const currentNav = navItems.find((i) => i.id === effectiveTab) || navItems[0];
   const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId);
+  const homeroomKelas =
+    currentUser.role === 'wali_kelas' && currentUser.kelasId
+      ? db.kelasList.find((k) => k.id === currentUser.kelasId)
+      : currentKelas;
 
   return (
     <div className="min-h-screen flex bg-[#f4f6f8] text-slate-800">
@@ -302,7 +355,7 @@ export default function HomePage() {
                     {currentUser.role === 'admin'
                       ? 'Administrator'
                       : currentUser.role === 'wali_kelas'
-                      ? `Wali Kelas ${currentKelas?.nama || ''}`
+                      ? `Wali Kelas ${homeroomKelas?.nama || ''}`
                       : 'Guru Mapel'}
                   </span>
                 </div>
@@ -355,11 +408,14 @@ export default function HomePage() {
 
           {/* Period & Class Selectors */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            {/* Kelas Selector: Locked if user is Wali Kelas of a specific class */}
+            {/* Kelas Selector: Locked only on homeroom-specific tabs for Wali Kelas, open for Input Nilai / TP / Leger */}
             <div className="flex items-center border border-slate-300 rounded bg-white px-2 py-1">
               <span className="text-slate-500 mr-1.5">Kelas:</span>
-              {currentUser.role === 'wali_kelas' && currentUser.kelasId ? (
-                <span className="font-bold text-slate-800">
+              {isHomeroomLocked ? (
+                <span
+                  className="font-bold text-slate-800"
+                  title="Terkunci ke kelas perwalian Anda pada menu ini"
+                >
                   {currentKelas?.nama} (Fase {currentKelas?.fase})
                 </span>
               ) : (
@@ -368,9 +424,12 @@ export default function HomePage() {
                   onChange={(e) => setSelectedKelasId(e.target.value)}
                   className="font-semibold text-slate-800 bg-transparent outline-none cursor-pointer"
                 >
-                  {db.kelasList.map((k) => (
+                  {allowedKelasList.map((k) => (
                     <option key={k.id} value={k.id}>
                       {k.nama} (Fase {k.fase})
+                      {currentUser.role === 'wali_kelas' && currentUser.kelasId === k.id
+                        ? ' ★ Kelas Wali'
+                        : ''}
                     </option>
                   ))}
                 </select>
@@ -382,7 +441,6 @@ export default function HomePage() {
               <select
                 value={selectedSemester}
                 onChange={(e) => setSelectedSemester(e.target.value as any)}
-                disabled={currentUser.role !== 'admin'}
                 className="font-semibold text-slate-800 bg-transparent outline-none cursor-pointer"
               >
                 <option value="1 (Satu)">1 (Satu)</option>
@@ -390,11 +448,10 @@ export default function HomePage() {
               </select>
             </div>
 
-            <div className="hidden md:flex items-center border border-slate-300 rounded bg-white px-2 py-1">
+            <div className="flex items-center border border-slate-300 rounded bg-white px-2 py-1">
               <span className="text-slate-500 mr-1.5">Tahun:</span>
               <select
                 value={selectedTahunAjaran}
-                disabled={currentUser.role !== 'admin'}
                 onChange={(e) => setSelectedTahunAjaran(e.target.value)}
                 className="font-semibold text-slate-800 bg-transparent outline-none cursor-pointer"
               >
@@ -408,23 +465,21 @@ export default function HomePage() {
 
             <button
               onClick={() => {
-                if (db.spreadsheetConfig?.webAppUrl) {
-                  pullFromGoogleSheets();
-                }
+                syncLatestData();
               }}
               disabled={syncingSheets || saving}
-              title="Klik untuk menarik data terbaru dari Google Spreadsheet secara instan"
+              title="Klik untuk memuat nilai dan data terbaru dari server / Google Spreadsheet"
               className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold transition active:scale-95 cursor-pointer shadow-xs"
             >
               {saving || syncingSheets ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2b579a]" />
-                  <span>{syncingSheets ? 'Sinkron Spreadsheet...' : 'Menyimpan...'}</span>
+                  <span>{syncingSheets ? 'Menyinkronkan...' : 'Menyimpan...'}</span>
                 </>
               ) : (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{lastSaved ? `${lastSaved}` : 'Sinkron Spreadsheet'}</span>
+                  <span>{lastSaved ? `${lastSaved}` : 'Segarkan Data'}</span>
                 </>
               )}
             </button>

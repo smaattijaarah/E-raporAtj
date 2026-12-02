@@ -13,6 +13,7 @@ import {
   RotateCcw,
   FileSpreadsheet,
   Sparkles,
+  Edit3,
 } from 'lucide-react';
 import { Kelas, KKTPRange, MataPelajaran, ScoreColumnConfig, User } from '@/lib/types';
 import { SpreadsheetSyncPanel } from '@/components/SpreadsheetSyncPanel';
@@ -39,15 +40,35 @@ export function SettingsModule() {
     waliKelasNama: '',
     waliKelasNip: '',
   });
-  const [newUser, setNewUser] = useState({
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [newUser, setNewUser] = useState<{
+    name: string;
+    username: string;
+    password: string;
+    nip: string;
+    role: 'admin' | 'wali_kelas' | 'guru_mapel';
+    kelasId: string;
+    kelasIds: string[];
+    mapelIds: string[];
+  }>({
     name: '',
     username: '',
     password: '123',
     nip: '',
-    role: 'guru_mapel' as 'admin' | 'wali_kelas' | 'guru_mapel',
+    role: 'guru_mapel',
     kelasId: 'kls_5',
-    mapelId: 'mp_paibp',
+    kelasIds: [],
+    mapelIds: ['mp_paibp'],
   });
+
+  const activeJenjangMapels = db.mapelList
+    .filter((m) => m.aktif && (!m.jenjang?.length || m.jenjang.includes(db.school.jenjang)))
+    .sort((a, b) => a.urutan - b.urutan);
+
+  const toggleIdInArray = (arr: string[] | undefined, id: string): string[] => {
+    const list = arr || [];
+    return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+  };
 
   const handleSchoolChange = (field: string, value: string) => {
     updateDb((prev) => ({
@@ -155,7 +176,17 @@ export function SettingsModule() {
       nip: newUser.nip.trim(),
       role: newUser.role,
       kelasId: newUser.role === 'wali_kelas' ? newUser.kelasId : undefined,
-      mapelIds: newUser.role === 'guru_mapel' ? [newUser.mapelId] : undefined,
+      kelasIds:
+        (newUser.role === 'guru_mapel' || newUser.role === 'wali_kelas') &&
+        newUser.kelasIds.length > 0
+          ? newUser.kelasIds
+          : undefined,
+      mapelIds:
+        newUser.role === 'guru_mapel' || newUser.role === 'wali_kelas'
+          ? newUser.mapelIds.length > 0
+            ? newUser.mapelIds
+            : undefined
+          : undefined,
     };
     updateDb((prev) => ({
       ...prev,
@@ -168,7 +199,8 @@ export function SettingsModule() {
       nip: '',
       role: 'guru_mapel',
       kelasId: db.kelasList[0]?.id || 'kls_5',
-      mapelId: db.mapelList[0]?.id || 'mp_paibp',
+      kelasIds: [],
+      mapelIds: activeJenjangMapels[0]?.id ? [activeJenjangMapels[0].id] : [],
     });
   };
 
@@ -622,13 +654,55 @@ export function SettingsModule() {
                           className="w-20 px-2 py-1 rounded border border-slate-300 text-xs font-mono font-bold"
                         />
                       </td>
-                      <td className="p-2 border border-slate-200">
+                      <td className="p-2 border border-slate-200 space-y-1.5">
                         <input
                           type="text"
                           value={m.nama}
                           onChange={(e) => handleUpdateMapel(m.id, { nama: e.target.value })}
                           className="w-full px-2.5 py-1 rounded border border-slate-300 text-sm font-medium"
                         />
+                        {m.kelompok === 'Pilihan' && m.aktif && (
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                            <span className="text-[10px] font-bold text-indigo-700 mr-1">
+                              Cetak di Kelas:
+                            </span>
+                            {db.kelasList.map((k) => {
+                              const kCfg = db.raporMapelPilihanConfig?.[k.id];
+                              const checked =
+                                !kCfg || kCfg[m.id] === undefined ? true : Boolean(kCfg[m.id]);
+                              return (
+                                <label
+                                  key={k.id}
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer inline-flex items-center gap-1 ${
+                                    checked
+                                      ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                                      : 'bg-slate-50 text-slate-400 border-slate-200 line-through'
+                                  }`}
+                                  title="Centang jika mapel pilihan ini dicetak di rapor kelas ini"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      updateDb((prev) => ({
+                                        ...prev,
+                                        raporMapelPilihanConfig: {
+                                          ...(prev.raporMapelPilihanConfig || {}),
+                                          [k.id]: {
+                                            ...((prev.raporMapelPilihanConfig || {})[k.id] || {}),
+                                            [m.id]: e.target.checked,
+                                          },
+                                        },
+                                      }))
+                                    }
+                                    className="w-3 h-3 accent-indigo-600 cursor-pointer"
+                                  />
+                                  {k.nama}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
                       </td>
                       <td className="p-2 border border-slate-200">
                         <select
@@ -1047,81 +1121,217 @@ export function SettingsModule() {
 
           {/* Daftar Akun Pengguna (Multi-User) */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-            <h3 className="font-bold text-slate-800 text-base">
-              Manajemen Akun Pengguna & Password Login Guru
-            </h3>
-            <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <input
-                type="text"
-                placeholder="Nama Lengkap Guru"
-                value={newUser.name}
-                onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                className="px-2.5 py-1.5 rounded border border-slate-300 text-xs"
-              />
-              <input
-                type="text"
-                placeholder="NIP / NUPTK"
-                value={newUser.nip}
-                onChange={(e) => setNewUser({ ...newUser, nip: e.target.value })}
-                className="px-2.5 py-1.5 rounded border border-slate-300 text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Username Login"
-                value={newUser.username}
-                onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
-                className="px-2.5 py-1.5 rounded border border-slate-300 text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Password Login"
-                value={newUser.password}
-                onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                className="px-2.5 py-1.5 rounded border border-slate-300 text-xs"
-              />
-              <select
-                value={newUser.role}
-                onChange={(e) => setNewUser({ ...newUser, role: e.target.value as any })}
-                className="px-2.5 py-1.5 rounded border border-slate-300 text-xs"
-              >
-                <option value="admin">Admin Sekolah</option>
-                <option value="wali_kelas">Wali Kelas</option>
-                <option value="guru_mapel">Guru Mata Pelajaran</option>
-              </select>
-              <div className="flex gap-1.5">
-                {newUser.role === 'wali_kelas' && (
+            <div>
+              <h3 className="font-bold text-slate-800 text-base">
+                Manajemen Akun Pengguna, Kelas &amp; Mapel Guru
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Atur peran <strong>Wali Kelas</strong> maupun <strong>Guru Mapel</strong> beserta daftar mata pelajaran yang diampu masing-masing.
+              </p>
+            </div>
+
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Nama Lengkap Guru"
+                  value={newUser.name}
+                  onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 text-xs bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="NIP / NUPTK"
+                  value={newUser.nip}
+                  onChange={(e) => setNewUser({ ...newUser, nip: e.target.value })}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 text-xs bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Username Login"
+                  value={newUser.username}
+                  onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 text-xs bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Password Login"
+                  value={newUser.password}
+                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 text-xs bg-white"
+                />
+                <select
+                  value={newUser.role}
+                  onChange={(e) =>
+                    setNewUser({
+                      ...newUser,
+                      role: e.target.value as any,
+                      mapelIds:
+                        e.target.value === 'wali_kelas'
+                          ? []
+                          : e.target.value === 'guru_mapel' && activeJenjangMapels[0]
+                          ? [activeJenjangMapels[0].id]
+                          : [],
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded border border-slate-300 text-xs bg-white font-semibold"
+                >
+                  <option value="admin">Admin Sekolah</option>
+                  <option value="wali_kelas">Wali Kelas</option>
+                  <option value="guru_mapel">Guru Mata Pelajaran</option>
+                </select>
+                {newUser.role === 'wali_kelas' ? (
                   <select
                     value={newUser.kelasId}
                     onChange={(e) => setNewUser({ ...newUser, kelasId: e.target.value })}
-                    className="flex-1 px-2 py-1.5 rounded border border-slate-300 text-xs"
+                    className="px-2 py-1.5 rounded border border-slate-300 text-xs bg-white font-semibold"
                   >
                     {db.kelasList.map((k) => (
                       <option key={k.id} value={k.id}>
-                        Kelas {k.nama}
+                        Wali Kelas {k.nama}
                       </option>
                     ))}
                   </select>
+                ) : (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleAddUser}
+                      className="w-full px-3 py-1.5 bg-[#2b579a] hover:bg-[#1f4277] text-white rounded text-xs font-semibold"
+                    >
+                      + Tambah Akun Pengguna
+                    </button>
+                  </div>
                 )}
-                {newUser.role === 'guru_mapel' && (
-                  <select
-                    value={newUser.mapelId}
-                    onChange={(e) => setNewUser({ ...newUser, mapelId: e.target.value })}
-                    className="flex-1 px-2 py-1.5 rounded border border-slate-300 text-xs"
-                  >
-                    {db.mapelList.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nama}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button
-                  onClick={handleAddUser}
-                  className="px-3 py-1.5 bg-[#2b579a] text-white rounded text-xs font-semibold"
-                >
-                  + Akun
-                </button>
               </div>
+
+              {/* Pilihan Kelas Mengajar (untuk Guru Mapel maupun Wali Kelas yang mengajar di kelas lain) */}
+              {(newUser.role === 'guru_mapel' || newUser.role === 'wali_kelas') && (
+                <div className="pt-2 border-t border-slate-200/80">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-bold text-slate-700">
+                      {newUser.role === 'wali_kelas'
+                        ? 'Kelas Lain untuk Input Nilai Mapel (Kosongkan = Boleh Input ke Semua Kelas):'
+                        : 'Kelas yang Diajar (Kosongkan = Bisa Mengajar Semua Kelas):'}
+                    </span>
+                    {newUser.kelasIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setNewUser({ ...newUser, kelasIds: [] })}
+                        className="text-[11px] text-indigo-600 hover:underline font-semibold"
+                      >
+                        Semua Kelas
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {db.kelasList.map((k) => {
+                      const checked = newUser.kelasIds.includes(k.id);
+                      return (
+                        <label
+                          key={k.id}
+                          className={`px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 transition ${
+                            checked
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setNewUser({
+                                ...newUser,
+                                kelasIds: toggleIdInArray(newUser.kelasIds, k.id),
+                              })
+                            }
+                            className="hidden"
+                          />
+                          <span>{k.nama}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Pilihan Mata Pelajaran (berlaku untuk Guru Mapel maupun Wali Kelas) */}
+              {(newUser.role === 'guru_mapel' || newUser.role === 'wali_kelas') && (
+                <div className="pt-2 border-t border-slate-200/80">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <span className="text-[11px] font-bold text-slate-700">
+                      {newUser.role === 'wali_kelas'
+                        ? 'Mata Pelajaran yang Diampu Wali Kelas (Kosongkan = Semua Mapel):'
+                        : 'Mata Pelajaran yang Diampu Guru Mapel:'}
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewUser({
+                            ...newUser,
+                            mapelIds: activeJenjangMapels.map((m) => m.id),
+                          })
+                        }
+                        className="text-[11px] text-indigo-600 hover:underline font-semibold"
+                      >
+                        Pilih Semua
+                      </button>
+                      {newUser.mapelIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setNewUser({ ...newUser, mapelIds: [] })}
+                          className="text-[11px] text-rose-600 hover:underline font-semibold"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeJenjangMapels.map((m) => {
+                      const checked = newUser.mapelIds.includes(m.id);
+                      return (
+                        <label
+                          key={m.id}
+                          className={`px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 transition ${
+                            checked
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setNewUser({
+                                ...newUser,
+                                mapelIds: toggleIdInArray(newUser.mapelIds, m.id),
+                              })
+                            }
+                            className="hidden"
+                          />
+                          <span>
+                            {m.kode} ({m.nama})
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {newUser.role === 'wali_kelas' && (
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={handleAddUser}
+                    className="px-4 py-1.5 bg-[#2b579a] hover:bg-[#1f4277] text-white rounded text-xs font-semibold"
+                  >
+                    + Tambah Akun Wali Kelas
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="overflow-x-auto">
@@ -1131,99 +1341,365 @@ export function SettingsModule() {
                     <th className="p-2 border border-slate-200 text-left">Nama Guru / Pengguna</th>
                     <th className="p-2 border border-slate-200 text-left">Username</th>
                     <th className="p-2 border border-slate-200 text-left">Password</th>
-                    <th className="p-2 border border-slate-200 text-left">Peran & Pembatasan Akses</th>
-                    <th className="p-2 border border-slate-200 text-center">Hapus</th>
+                    <th className="p-2 border border-slate-200 text-left">Peran, Kelas &amp; Mapel</th>
+                    <th className="p-2 border border-slate-200 text-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {db.users.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50">
-                      <td className="p-2 border border-slate-200">
-                        <input
-                          type="text"
-                          value={u.name}
-                          onChange={(e) =>
-                            updateDb((prev) => ({
-                              ...prev,
-                              users: prev.users.map((item) =>
-                                item.id === u.id ? { ...item, name: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          className="w-full px-1.5 py-1 rounded border border-slate-300 font-semibold"
-                        />
-                      </td>
-                      <td className="p-2 border border-slate-200">
-                        <input
-                          type="text"
-                          value={u.username}
-                          onChange={(e) =>
-                            updateDb((prev) => ({
-                              ...prev,
-                              users: prev.users.map((item) =>
-                                item.id === u.id ? { ...item, username: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          className="w-24 px-1.5 py-1 rounded border border-slate-300 font-mono"
-                        />
-                      </td>
-                      <td className="p-2 border border-slate-200">
-                        <input
-                          type="text"
-                          value={u.password || '123'}
-                          onChange={(e) =>
-                            updateDb((prev) => ({
-                              ...prev,
-                              users: prev.users.map((item) =>
-                                item.id === u.id ? { ...item, password: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          className="w-20 px-1.5 py-1 rounded border border-slate-300 font-mono"
-                        />
-                      </td>
-                      <td className="p-2 border border-slate-200">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                            u.role === 'admin'
-                              ? 'bg-indigo-100 text-indigo-800'
-                              : u.role === 'wali_kelas'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {u.role === 'admin'
-                            ? 'Admin Sekolah'
-                            : u.role === 'wali_kelas'
-                            ? `Wali Kelas (${
-                                db.kelasList.find((k) => k.id === u.kelasId)?.nama || '-'
-                              })`
-                            : `Guru Mapel (${
-                                db.mapelList
-                                  .filter((m) => u.mapelIds?.includes(m.id))
-                                  .map((m) => m.kode)
-                                  .join(', ') || '-'
-                              })`}
-                        </span>
-                      </td>
-                      <td className="p-2 border border-slate-200 text-center">
-                        {u.id !== 'u_admin' && (
-                          <button
-                            onClick={() =>
-                              updateDb((prev) => ({
-                                ...prev,
-                                users: prev.users.filter((item) => item.id !== u.id),
-                              }))
-                            }
-                            className="text-rose-500 hover:bg-rose-50 p-1 rounded"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                  {db.users.map((u) => {
+                    const isEditing = editingUserId === u.id;
+                    const userMapelCodes = db.mapelList
+                      .filter((m) => u.mapelIds?.includes(m.id))
+                      .map((m) => m.kode)
+                      .join(', ');
+                    const userKelasNames = db.kelasList
+                      .filter((k) => u.kelasIds?.includes(k.id))
+                      .map((k) => k.nama)
+                      .join(', ');
+
+                    return (
+                      <React.Fragment key={u.id}>
+                        <tr className="hover:bg-slate-50">
+                          <td className="p-2 border border-slate-200">
+                            <input
+                              type="text"
+                              value={u.name}
+                              onChange={(e) =>
+                                updateDb((prev) => ({
+                                  ...prev,
+                                  users: prev.users.map((item) =>
+                                    item.id === u.id ? { ...item, name: e.target.value } : item
+                                  ),
+                                }))
+                              }
+                              className="w-full px-1.5 py-1 rounded border border-slate-300 font-semibold"
+                            />
+                          </td>
+                          <td className="p-2 border border-slate-200">
+                            <input
+                              type="text"
+                              value={u.username}
+                              onChange={(e) =>
+                                updateDb((prev) => ({
+                                  ...prev,
+                                  users: prev.users.map((item) =>
+                                    item.id === u.id ? { ...item, username: e.target.value } : item
+                                  ),
+                                }))
+                              }
+                              className="w-24 px-1.5 py-1 rounded border border-slate-300 font-mono"
+                            />
+                          </td>
+                          <td className="p-2 border border-slate-200">
+                            <input
+                              type="text"
+                              value={u.password || '123'}
+                              onChange={(e) =>
+                                updateDb((prev) => ({
+                                  ...prev,
+                                  users: prev.users.map((item) =>
+                                    item.id === u.id ? { ...item, password: e.target.value } : item
+                                  ),
+                                }))
+                              }
+                              className="w-20 px-1.5 py-1 rounded border border-slate-300 font-mono"
+                            />
+                          </td>
+                          <td className="p-2 border border-slate-200">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                  u.role === 'admin'
+                                    ? 'bg-indigo-100 text-indigo-800'
+                                    : u.role === 'wali_kelas'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {u.role === 'admin'
+                                  ? 'Admin Sekolah'
+                                  : u.role === 'wali_kelas'
+                                  ? `Wali Kelas ${
+                                      db.kelasList.find((k) => k.id === u.kelasId)?.nama || '-'
+                                    }`
+                                  : `Guru Mapel (${userMapelCodes || 'Belum pilih mapel'})`}
+                              </span>
+                              {u.role === 'wali_kelas' && (
+                                <>
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">
+                                    Mapel: {userMapelCodes || 'Semua Mapel'}
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">
+                                    Input Mapel: {userKelasNames ? `Wali + ${userKelasNames}` : 'Semua Kelas'}
+                                  </span>
+                                </>
+                              )}
+                              {u.role === 'guru_mapel' && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">
+                                  Kelas: {userKelasNames || 'Semua Kelas'}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-2 border border-slate-200 text-center">
+                            <div className="inline-flex items-center gap-1">
+                              {u.id !== 'u_admin' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingUserId(isEditing ? null : u.id)}
+                                  className={`px-2 py-1 rounded text-[11px] font-semibold inline-flex items-center gap-1 ${
+                                    isEditing
+                                      ? 'bg-indigo-600 text-white'
+                                      : 'bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700'
+                                  }`}
+                                  title="Atur Kelas dan Mata Pelajaran yang Diampu"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                  {isEditing ? 'Tutup' : 'Atur'}
+                                </button>
+                              )}
+                              {u.id !== 'u_admin' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateDb((prev) => ({
+                                      ...prev,
+                                      users: prev.users.filter((item) => item.id !== u.id),
+                                    }))
+                                  }
+                                  className="text-rose-500 hover:bg-rose-50 p-1 rounded"
+                                  title="Hapus Akun"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+
+                        {/* Panel Edit Kelas & Mapel per Guru */}
+                        {isEditing && (
+                          <tr className="bg-indigo-50/40">
+                            <td colSpan={5} className="p-3 border border-slate-200 space-y-3">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <div>
+                                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                    Peran Akun
+                                  </label>
+                                  <select
+                                    value={u.role}
+                                    onChange={(e) =>
+                                      updateDb((prev) => ({
+                                        ...prev,
+                                        users: prev.users.map((item) =>
+                                          item.id === u.id
+                                            ? {
+                                                ...item,
+                                                role: e.target.value as any,
+                                                kelasId:
+                                                  e.target.value === 'wali_kelas'
+                                                    ? item.kelasId || db.kelasList[0]?.id
+                                                    : undefined,
+                                              }
+                                            : item
+                                        ),
+                                      }))
+                                    }
+                                    className="px-2 py-1 rounded border border-slate-300 text-xs bg-white font-semibold"
+                                  >
+                                    <option value="admin">Admin Sekolah</option>
+                                    <option value="wali_kelas">Wali Kelas</option>
+                                    <option value="guru_mapel">Guru Mata Pelajaran</option>
+                                  </select>
+                                </div>
+
+                                {u.role === 'wali_kelas' && (
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                      Kelas yang Diwalikan
+                                    </label>
+                                    <select
+                                      value={u.kelasId || db.kelasList[0]?.id || ''}
+                                      onChange={(e) =>
+                                        updateDb((prev) => ({
+                                          ...prev,
+                                          users: prev.users.map((item) =>
+                                            item.id === u.id
+                                              ? { ...item, kelasId: e.target.value }
+                                              : item
+                                          ),
+                                        }))
+                                      }
+                                      className="px-2 py-1 rounded border border-slate-300 text-xs bg-white font-semibold"
+                                    >
+                                      {db.kelasList.map((k) => (
+                                        <option key={k.id} value={k.id}>
+                                          Kelas {k.nama}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
+                              </div>
+
+                              {(u.role === 'guru_mapel' || u.role === 'wali_kelas') && (
+                                <div>
+                                  <div className="flex items-center justify-between mb-1">
+                                    <span className="text-[11px] font-bold text-slate-700">
+                                      {u.role === 'wali_kelas'
+                                        ? 'Kelas Lain untuk Input Mapel (Kosongkan = Boleh Input ke Semua Kelas):'
+                                        : 'Kelas yang Diajar (Kosongkan = Semua Kelas):'}
+                                    </span>
+                                    {u.kelasIds && u.kelasIds.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateDb((prev) => ({
+                                            ...prev,
+                                            users: prev.users.map((item) =>
+                                              item.id === u.id
+                                                ? { ...item, kelasIds: undefined }
+                                                : item
+                                            ),
+                                          }))
+                                        }
+                                        className="text-[11px] text-indigo-600 hover:underline font-semibold"
+                                      >
+                                        Set Semua Kelas
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {db.kelasList.map((k) => {
+                                      const checked = Boolean(u.kelasIds?.includes(k.id));
+                                      return (
+                                        <label
+                                          key={k.id}
+                                          className={`px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
+                                            checked
+                                              ? 'bg-emerald-600 text-white border-emerald-600'
+                                              : 'bg-white text-slate-700 border-slate-300'
+                                          }`}
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => {
+                                              const next = toggleIdInArray(u.kelasIds, k.id);
+                                              updateDb((prev) => ({
+                                                ...prev,
+                                                users: prev.users.map((item) =>
+                                                  item.id === u.id
+                                                    ? {
+                                                        ...item,
+                                                        kelasIds: next.length > 0 ? next : undefined,
+                                                      }
+                                                    : item
+                                                ),
+                                              }));
+                                            }}
+                                            className="hidden"
+                                          />
+                                          {k.nama}
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {(u.role === 'wali_kelas' || u.role === 'guru_mapel') && (
+                                <div>
+                                  <div className="flex items-center justify-between mb-1">
+                                    <span className="text-[11px] font-bold text-slate-700">
+                                      {u.role === 'wali_kelas'
+                                        ? 'Mata Pelajaran yang Diampu Wali Kelas Ini (Kosongkan = Semua Mapel):'
+                                        : 'Mata Pelajaran yang Diampu Guru Mapel Ini:'}
+                                    </span>
+                                    <div className="flex gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateDb((prev) => ({
+                                            ...prev,
+                                            users: prev.users.map((item) =>
+                                              item.id === u.id
+                                                ? {
+                                                    ...item,
+                                                    mapelIds: activeJenjangMapels.map((m) => m.id),
+                                                  }
+                                                : item
+                                            ),
+                                          }))
+                                        }
+                                        className="text-[11px] text-indigo-600 hover:underline font-semibold"
+                                      >
+                                        Pilih Semua
+                                      </button>
+                                      {u.mapelIds && u.mapelIds.length > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateDb((prev) => ({
+                                              ...prev,
+                                              users: prev.users.map((item) =>
+                                                item.id === u.id
+                                                  ? { ...item, mapelIds: undefined }
+                                                  : item
+                                              ),
+                                            }))
+                                          }
+                                          className="text-[11px] text-rose-600 hover:underline font-semibold"
+                                        >
+                                          Reset (Semua)
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {activeJenjangMapels.map((m) => {
+                                      const checked = Boolean(u.mapelIds?.includes(m.id));
+                                      return (
+                                        <label
+                                          key={m.id}
+                                          className={`px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
+                                            checked
+                                              ? 'bg-indigo-600 text-white border-indigo-600'
+                                              : 'bg-white text-slate-700 border-slate-300'
+                                          }`}
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => {
+                                              const next = toggleIdInArray(u.mapelIds, m.id);
+                                              updateDb((prev) => ({
+                                                ...prev,
+                                                users: prev.users.map((item) =>
+                                                  item.id === u.id
+                                                    ? {
+                                                        ...item,
+                                                        mapelIds: next.length > 0 ? next : undefined,
+                                                      }
+                                                    : item
+                                                ),
+                                              }));
+                                            }}
+                                            className="hidden"
+                                          />
+                                          {m.kode} ({m.nama})
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
                         )}
-                      </td>
-                    </tr>
-                  ))}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

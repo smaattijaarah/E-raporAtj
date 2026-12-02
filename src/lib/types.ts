@@ -8,7 +8,8 @@ export interface User {
   nip: string;
   role: UserRole;
   kelasId?: string; // If wali_kelas, which class they manage
-  mapelIds?: string[]; // If guru_mapel, which subjects they teach
+  kelasIds?: string[]; // If guru_mapel, optional list of classes they teach (empty/undefined = all classes)
+  mapelIds?: string[]; // Subjects taught by guru_mapel OR wali_kelas (empty/undefined on wali_kelas = all subjects unless configured)
 }
 
 export interface SchoolProfile {
@@ -256,4 +257,6 @@ export interface AppDatabase {
   nilaiEkskul: NilaiEkskulSiswa[];
   kehadiranCatatan: KehadiranCatatanSiswa[];
   mutasiList: MutasiSiswa[];
+  // Konfigurasi ceklis Mapel Pilihan yang dimasukkan ke cetak rapor per kelas: { [kelasId]: { [mapelId]: boolean } }
+  raporMapelPilihanConfig?: Record<string, Record<string, boolean>>;
 }

@@ -1,9 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
+import {
+  filterActiveMapelsForUser,
+  getAllowedKelasForUser,
+  isMapelPilihanIncluded,
+} from '@/lib/dbMerge';
 import { NilaiMapelSiswa } from '@/lib/types';
 import {
   FileSpreadsheet,
@@ -13,6 +18,7 @@ import {
   X,
   CheckCircle2,
   SlidersHorizontal,
+  RefreshCw,
 } from 'lucide-react';
 
 export function SubjectGradingModule() {
@@ -20,20 +26,22 @@ export function SubjectGradingModule() {
     db,
     updateDb,
     selectedKelasId,
+    setSelectedKelasId,
     selectedTahunAjaran,
     selectedSemester,
     currentUser,
+    syncLatestData,
+    syncingSheets,
   } = useApp();
 
-  const availableMapels = db.mapelList
-    .filter((m) => {
-      if (!m.aktif) return false;
-      if (currentUser?.role === 'guru_mapel' && currentUser.mapelIds?.length) {
-        return currentUser.mapelIds.includes(m.id);
-      }
-      return true;
-    })
-    .sort((a, b) => a.urutan - b.urutan);
+  const availableMapels = filterActiveMapelsForUser(
+    db.mapelList,
+    db.school.jenjang,
+    currentUser
+  );
+  const allowedKelasList = getAllowedKelasForUser(db.kelasList, currentUser);
+  const currentKelas =
+    allowedKelasList.find((k) => k.id === selectedKelasId) || allowedKelasList[0];
 
   const [selectedMapelId, setSelectedMapelId] = useState<string>(
     availableMapels[0]?.id || 'mp_paibp'
@@ -43,6 +51,12 @@ export function SubjectGradingModule() {
   const [showPraktikColumns, setShowPraktikColumns] = useState(true);
   const [showAstsAsasColumns, setShowAstsAsasColumns] = useState(true);
   const [editingDescSiswaId, setEditingDescSiswaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (availableMapels.length > 0 && !availableMapels.some((m) => m.id === selectedMapelId)) {
+      setSelectedMapelId(availableMapels[0].id);
+    }
+  }, [availableMapels, selectedMapelId]);
 
   const activeMapel =
     availableMapels.find((m) => m.id === selectedMapelId) || availableMapels[0];
@@ -83,7 +97,7 @@ export function SubjectGradingModule() {
     );
     if (existing) return { list, record: existing };
     const created: NilaiMapelSiswa = {
-      id: `nm_${siswaId}_${mapelId}_${Date.now()}`,
+      id: `nm_${siswaId}_${mapelId}_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
       siswaId,
       mapelId,
       kelasId: selectedKelasId,
@@ -190,12 +204,24 @@ export function SubjectGradingModule() {
               Input Nilai Mata Pelajaran {activeMapel?.nama}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              <strong>Sistem Rata-Rata  otomatis dihitung dari
-              rata-rata kolom yang terisi saja!</strong>
+              <strong>
+                Nilai langsung tersimpan ke Kelas {currentKelas?.nama || '-'} dan otomatis muncul di
+                Leger serta Cetak Rapor Wali Kelas.
+              </strong>{' '}
+              (Sistem rata-rata dihitung dari kolom yang terisi saja)
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => syncLatestData()}
+              disabled={syncingSheets}
+              className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1 disabled:opacity-50"
+              title="Muat ulang nilai terbaru dari server / Spreadsheet"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingSheets ? 'animate-spin' : ''}`} />
+              Segarkan Nilai
+            </button>
             <button
               onClick={() => handleAddQuickScoreCol('harian')}
               className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold flex items-center gap-1"
@@ -211,21 +237,97 @@ export function SubjectGradingModule() {
           </div>
         </div>
 
+        {/* Pilihan Kelas Langsung untuk Guru Mapel, Wali Kelas, & Admin */}
+        {allowedKelasList.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+            <span className="text-xs font-semibold text-slate-600 mr-1">Target Kelas:</span>
+            {allowedKelasList.map((k) => {
+              const isOwnWaliClass =
+                currentUser?.role === 'wali_kelas' && currentUser.kelasId === k.id;
+              return (
+                <button
+                  key={k.id}
+                  onClick={() => setSelectedKelasId(k.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                    selectedKelasId === k.id
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  Kelas {k.nama}
+                  {isOwnWaliClass ? ' (Kelas Wali)' : ''}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Info Mapel yang Diampu */}
+        {(currentUser?.role === 'wali_kelas' || currentUser?.role === 'guru_mapel') &&
+          currentUser.mapelIds &&
+          currentUser.mapelIds.length > 0 && (
+            <div className="px-3 py-2 rounded-lg bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-900 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {currentUser.role === 'wali_kelas' ? (
+                  <>
+                    Anda mengampu <strong>{availableMapels.length} mata pelajaran</strong>. Anda
+                    dapat menginput nilai ke kelas perwalian maupun <strong>kelas lain</strong> di
+                    atas; nilai otomatis masuk ke rapor masing-masing kelas.
+                  </>
+                ) : (
+                  <>
+                    Anda login sebagai <strong>Guru Mapel</strong> ({availableMapels.length} mapel
+                    diampu). Nilai yang Anda input pada <strong>Kelas {currentKelas?.nama}</strong>{' '}
+                    langsung masuk ke data rapor Wali Kelas.
+                  </>
+                )}
+              </span>
+            </div>
+          )}
+
         {/* Mapel Tabs */}
         <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
-          {availableMapels.map((m) => (
-            <button
-              key={m.id}
-              onClick={() => setSelectedMapelId(m.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                activeMapel?.id === m.id
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {m.urutan}. {m.nama}
-            </button>
-          ))}
+          {availableMapels.map((m) => {
+            const isPilihan = m.kelompok === 'Pilihan';
+            const isPrintedInClass = isMapelPilihanIncluded(
+              db.raporMapelPilihanConfig,
+              selectedKelasId,
+              m
+            );
+            return (
+              <button
+                key={m.id}
+                onClick={() => setSelectedMapelId(m.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+                  activeMapel?.id === m.id
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <span>
+                  {m.urutan}. {m.nama}
+                </span>
+                {isPilihan && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      activeMapel?.id === m.id
+                        ? 'bg-white/20 text-white'
+                        : isPrintedInClass
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                    title={
+                      isPrintedInClass
+                        ? 'Mapel Pilihan ini diceklis masuk ke cetak rapor kelas ini'
+                        : 'Mapel Pilihan ini tidak diceklis di cetak rapor kelas ini (tetap bisa diinput nilainya)'
+                    }
+                  >
+                    {isPrintedInClass ? 'Pilihan ✓' : 'Pilihan (Off Cetak)'}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Toggle Filter Kolom agar tabel nyaman dilihat */}
