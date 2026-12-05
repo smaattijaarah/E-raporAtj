@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
@@ -19,7 +19,11 @@ import {
   CheckCircle2,
   SlidersHorizontal,
   RefreshCw,
+  Download,
+  Upload,
+  AlertCircle,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 export function SubjectGradingModule() {
   const {
@@ -51,6 +55,11 @@ export function SubjectGradingModule() {
   const [showPraktikColumns, setShowPraktikColumns] = useState(true);
   const [showAstsAsasColumns, setShowAstsAsasColumns] = useState(true);
   const [editingDescSiswaId, setEditingDescSiswaId] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const excelInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (availableMapels.length > 0 && !availableMapels.some((m) => m.id === selectedMapelId)) {
@@ -193,6 +202,255 @@ export function SubjectGradingModule() {
     }));
   };
 
+  const handleDownloadTemplateExcel = () => {
+    if (!activeMapel) return;
+    if (siswaKelas.length === 0) {
+      setImportStatus({
+        type: 'error',
+        message: 'Belum ada peserta didik di kelas ini untuk dibuatkan template Excel.',
+      });
+      return;
+    }
+
+    const orderedCols = [...harianCols, ...praktikCols, ...astsAsasCols];
+    const rows = siswaKelas.map((s) => {
+      const rec = db.nilaiMapel.find(
+        (n) =>
+          n.siswaId === s.id &&
+          n.mapelId === activeMapel.id &&
+          n.kelasId === selectedKelasId &&
+          n.tahunAjaran === selectedTahunAjaran &&
+          n.semester === selectedSemester
+      );
+      const rowObj: Record<string, string | number> = {
+        No: s.urut,
+        NIS: s.nis || '',
+        NISN: s.nisn || '',
+        'Nama Siswa': s.nama,
+      };
+      tpForMapel.forEach((tp) => {
+        const val = rec?.nilaiTP?.[tp.kode];
+        rowObj[tp.kode] = val !== null && val !== undefined ? val : '';
+      });
+      orderedCols.forEach((col) => {
+        const val = rec?.nilaiKomponen?.[col.id];
+        rowObj[col.kode] = val !== null && val !== undefined ? val : '';
+      });
+      return rowObj;
+    });
+
+    const wsNilai = XLSX.utils.json_to_sheet(rows);
+    wsNilai['!cols'] = [
+      { wch: 5 },
+      { wch: 14 },
+      { wch: 15 },
+      { wch: 30 },
+      ...tpForMapel.map(() => ({ wch: 9 })),
+      ...orderedCols.map(() => ({ wch: 10 })),
+    ];
+
+    const guideRows: Record<string, string>[] = [
+      { Kode: 'Mata Pelajaran', Keterangan: `${activeMapel.nama} (${activeMapel.kode})` },
+      { Kode: 'Kelas', Keterangan: currentKelas?.nama || selectedKelasId },
+      { Kode: 'Tahun Ajaran', Keterangan: selectedTahunAjaran },
+      { Kode: 'Semester', Keterangan: selectedSemester },
+      {
+        Kode: 'Petunjuk Pengisian',
+        Keterangan:
+          'Isi angka nilai 0-100 pada kolom TP / NH / PR / ASTS / ASAS. Kosongkan sel yang tidak dinilai (jangan ubah NIS/NISN/Nama Siswa).',
+      },
+      { Kode: '', Keterangan: '' },
+      ...tpForMapel.map((tp) => ({
+        Kode: tp.kode,
+        Keterangan: `Tujuan Pembelajaran: ${tp.deskripsi}`,
+      })),
+      ...orderedCols.map((col) => ({
+        Kode: col.kode,
+        Keterangan: `${col.nama} (${col.kategori.toUpperCase()})`,
+      })),
+    ];
+    const wsGuide = XLSX.utils.json_to_sheet(guideRows);
+    wsGuide['!cols'] = [{ wch: 22 }, { wch: 75 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, wsNilai, 'Input Nilai');
+    XLSX.utils.book_append_sheet(wb, wsGuide, 'Panduan & TP');
+
+    const safeName = (str: string) => str.replace(/[\\/:*?"<>|\s]+/g, '_');
+    const filename = `Template_Nilai_${safeName(activeMapel.kode)}_Kelas_${safeName(
+      currentKelas?.nama || selectedKelasId
+    )}.xlsx`;
+    XLSX.writeFile(wb, filename);
+    setImportStatus({
+      type: 'success',
+      message: `Template Excel "${filename}" berhasil diunduh.`,
+    });
+  };
+
+  const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeMapel) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const buffer = evt.target?.result;
+        if (!buffer) return;
+        const wb = XLSX.read(buffer, { type: 'array' });
+        const sheetName = wb.SheetNames.includes('Input Nilai')
+          ? 'Input Nilai'
+          : wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(ws, { defval: '' });
+
+        if (!rawRows || rawRows.length === 0) {
+          setImportStatus({
+            type: 'error',
+            message: 'File Excel kosong atau tidak memiliki baris data.',
+          });
+          return;
+        }
+
+        // Petakan header kolom di Excel (case-insensitive) ke kode asli
+        const headerKeys = Object.keys(rawRows[0] || {});
+        const findHeaderKey = (candidates: string[]): string | undefined => {
+          const normalized = candidates.map((c) => c.trim().toLowerCase());
+          return headerKeys.find((hk) => normalized.includes(hk.trim().toLowerCase()));
+        };
+
+        const nisnHeader = findHeaderKey(['NISN']);
+        const nisHeader = findHeaderKey(['NIS']);
+        const namaHeader = findHeaderKey(['Nama Siswa', 'Nama', 'Nama Murid', 'Nama Peserta Didik']);
+
+        if (!nisnHeader && !nisHeader && !namaHeader) {
+          setImportStatus({
+            type: 'error',
+            message:
+              'Format Excel tidak dikenali. Pastikan terdapat kolom "Nama Siswa", "NIS", atau "NISN". Gunakan tombol Template Excel untuk format resmi.',
+          });
+          return;
+        }
+
+        const tpHeaderMap = new Map<string, string>();
+        tpForMapel.forEach((tp) => {
+          const hk = findHeaderKey([tp.kode]);
+          if (hk) tpHeaderMap.set(tp.kode, hk);
+        });
+
+        const colHeaderMap = new Map<string, string>();
+        activeScoreCols.forEach((col) => {
+          const hk = findHeaderKey([col.kode, col.nama]);
+          if (hk) colHeaderMap.set(col.id, hk);
+        });
+
+        if (tpHeaderMap.size === 0 && colHeaderMap.size === 0) {
+          setImportStatus({
+            type: 'error',
+            message:
+              'Tidak ada kolom nilai (TP1.., NH1.., PR1.., ASTS, ASAS) yang cocok di file Excel.',
+          });
+          return;
+        }
+
+        const parseCellScore = (raw: any): number | null => {
+          if (raw === null || raw === undefined) return null;
+          const str = String(raw).trim().replace(',', '.');
+          if (str === '' || str === '-') return null;
+          const num = Number(str);
+          if (isNaN(num)) return null;
+          return Math.min(100, Math.max(0, Math.round(num * 100) / 100));
+        };
+
+        const siswaByNisn = new Map<string, string>();
+        const siswaByNis = new Map<string, string>();
+        const siswaByNama = new Map<string, string>();
+        siswaKelas.forEach((s) => {
+          if (s.nisn?.trim()) siswaByNisn.set(s.nisn.trim(), s.id);
+          if (s.nis?.trim()) siswaByNis.set(s.nis.trim(), s.id);
+          if (s.nama?.trim()) siswaByNama.set(s.nama.trim().toLowerCase(), s.id);
+        });
+
+        const updatesBySiswa = new Map<
+          string,
+          { tpPatch: Record<string, number | null>; kompPatch: Record<string, number | null> }
+        >();
+        let unmatchedCount = 0;
+
+        rawRows.forEach((row) => {
+          const rawNisn = nisnHeader ? String(row[nisnHeader] ?? '').trim() : '';
+          const rawNis = nisHeader ? String(row[nisHeader] ?? '').trim() : '';
+          const rawNama = namaHeader ? String(row[namaHeader] ?? '').trim() : '';
+
+          if (!rawNisn && !rawNis && !rawNama) return;
+
+          const matchedSiswaId =
+            (rawNisn && siswaByNisn.get(rawNisn)) ||
+            (rawNis && siswaByNis.get(rawNis)) ||
+            (rawNama && siswaByNama.get(rawNama.toLowerCase())) ||
+            undefined;
+
+          if (!matchedSiswaId) {
+            unmatchedCount++;
+            return;
+          }
+
+          const tpPatch: Record<string, number | null> = {};
+          tpHeaderMap.forEach((hk, tpKode) => {
+            tpPatch[tpKode] = parseCellScore(row[hk]);
+          });
+
+          const kompPatch: Record<string, number | null> = {};
+          colHeaderMap.forEach((hk, colId) => {
+            kompPatch[colId] = parseCellScore(row[hk]);
+          });
+
+          updatesBySiswa.set(matchedSiswaId, { tpPatch, kompPatch });
+        });
+
+        if (updatesBySiswa.size === 0) {
+          setImportStatus({
+            type: 'error',
+            message: `Tidak ada data siswa dari Excel yang cocok dengan daftar siswa Kelas ${
+              currentKelas?.nama || ''
+            }.`,
+          });
+          return;
+        }
+
+        updateDb((prev) => {
+          let nextList = [...prev.nilaiMapel];
+          updatesBySiswa.forEach(({ tpPatch, kompPatch }, siswaId) => {
+            const { list, record } = getOrCreateRecord(nextList, siswaId, activeMapel.id);
+            const updated: NilaiMapelSiswa = {
+              ...record,
+              nilaiTP: { ...record.nilaiTP, ...tpPatch },
+              nilaiKomponen: { ...record.nilaiKomponen, ...kompPatch },
+            };
+            nextList = list.map((item) => (item.id === record.id ? updated : item));
+          });
+          return {
+            ...prev,
+            nilaiMapel: nextList,
+          };
+        });
+
+        setImportStatus({
+          type: 'success',
+          message: `Berhasil mengimpor nilai Excel untuk ${updatesBySiswa.size} siswa pada mapel ${activeMapel.nama} (Kelas ${
+            currentKelas?.nama || ''
+          }).${unmatchedCount > 0 ? ` (${unmatchedCount} baris tidak cocok dengan siswa di kelas ini)` : ''}`,
+        });
+      } catch (err: any) {
+        setImportStatus({
+          type: 'error',
+          message: `Gagal membaca file Excel: ${err?.message || 'Format file tidak valid.'}`,
+        });
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
   return (
     <div className="space-y-4">
       {/* Header & Mapel Selector */}
@@ -213,6 +471,29 @@ export function SubjectGradingModule() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={excelInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleImportExcel}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleDownloadTemplateExcel}
+              className="px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg text-xs font-semibold flex items-center gap-1"
+              title="Unduh template format Excel untuk pengisian nilai mapel ini"
+            >
+              <Download className="w-3.5 h-3.5" /> Template Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => excelInputRef.current?.click()}
+              className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs"
+              title="Import nilai dari file Excel (.xlsx / .xls)"
+            >
+              <Upload className="w-3.5 h-3.5" /> Import Excel
+            </button>
             <button
               onClick={() => syncLatestData()}
               disabled={syncingSheets}
@@ -236,6 +517,32 @@ export function SubjectGradingModule() {
             </button>
           </div>
         </div>
+
+        {importStatus && (
+          <div
+            className={`px-3.5 py-2.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
+              importStatus.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {importStatus.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+              )}
+              <span>{importStatus.message}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImportStatus(null)}
+              className="p-0.5 rounded hover:bg-black/5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Pilihan Kelas Langsung untuk Guru Mapel, Wali Kelas, & Admin */}
         {allowedKelasList.length > 1 && (
