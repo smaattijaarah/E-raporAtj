@@ -1,6 +1,7 @@
 import {
   AppDatabase,
   KehadiranCatatanSiswa,
+  KegiatanKokurikuler,
   Kelas,
   MataPelajaran,
   NilaiEkskulSiswa,
@@ -12,6 +13,7 @@ import {
 
 export interface DatabasePatch {
   changedSections?: Partial<AppDatabase>;
+  upsertKokurikulerConfigs?: KegiatanKokurikuler[];
   upsertNilaiMapel?: NilaiMapelSiswa[];
   upsertNilaiKokurikuler?: NilaiKokurikulerSiswa[];
   upsertNilaiEkskul?: NilaiEkskulSiswa[];
@@ -28,12 +30,15 @@ const SECTION_KEYS: (keyof AppDatabase)[] = [
   'mapelList',
   'tpList',
   'dplReference',
-  'kokurikulerConfigs',
   'ekskulList',
   'siswaList',
   'mutasiList',
   'raporMapelPilihanConfig',
 ];
+
+function kokuConfigKey(c: KegiatanKokurikuler): string {
+  return `${c.kelasId}__${c.tahunAjaran}__${c.semester}`;
+}
 
 function nilaiMapelKey(r: NilaiMapelSiswa): string {
   return `${r.siswaId}__${r.mapelId}__${r.kelasId}__${r.tahunAjaran}__${r.semester}`;
@@ -104,6 +109,15 @@ export function extractDatabasePatch(prev: AppDatabase, next: AppDatabase): Data
     }
   }
 
+  if (prev.kokurikulerConfigs !== next.kokurikulerConfigs) {
+    const prevByKey = new Map<string, KegiatanKokurikuler>();
+    prev.kokurikulerConfigs.forEach((c) => prevByKey.set(kokuConfigKey(c), c));
+    const changed = next.kokurikulerConfigs.filter((c) => prevByKey.get(kokuConfigKey(c)) !== c);
+    if (changed.length > 0) {
+      patch.upsertKokurikulerConfigs = changed;
+    }
+  }
+
   if (prev.nilaiKokurikuler !== next.nilaiKokurikuler) {
     const prevByKey = new Map<string, NilaiKokurikulerSiswa>();
     prev.nilaiKokurikuler.forEach((r) => prevByKey.set(periodStudentKey(r), r));
@@ -147,6 +161,13 @@ export function mergeDatabasePatches(a: DatabasePatch, b: DatabasePatch): Databa
     };
   }
 
+  if (a.upsertKokurikulerConfigs || b.upsertKokurikulerConfigs) {
+    merged.upsertKokurikulerConfigs = mergeByKey(
+      a.upsertKokurikulerConfigs || [],
+      b.upsertKokurikulerConfigs,
+      kokuConfigKey
+    );
+  }
   if (a.upsertNilaiMapel || b.upsertNilaiMapel) {
     merged.upsertNilaiMapel = mergeByKey(
       a.upsertNilaiMapel || [],
@@ -182,6 +203,7 @@ export function mergeDatabasePatches(a: DatabasePatch, b: DatabasePatch): Databa
 export function isPatchEmpty(patch: DatabasePatch): boolean {
   return (
     (!patch.changedSections || Object.keys(patch.changedSections).length === 0) &&
+    (!patch.upsertKokurikulerConfigs || patch.upsertKokurikulerConfigs.length === 0) &&
     (!patch.upsertNilaiMapel || patch.upsertNilaiMapel.length === 0) &&
     (!patch.upsertNilaiKokurikuler || patch.upsertNilaiKokurikuler.length === 0) &&
     (!patch.upsertNilaiEkskul || patch.upsertNilaiEkskul.length === 0) &&
@@ -200,6 +222,13 @@ export function applyDatabasePatch(baseDb: AppDatabase, patch?: DatabasePatch | 
     ...(patch.changedSections || {}),
   };
 
+  if (patch.upsertKokurikulerConfigs && patch.upsertKokurikulerConfigs.length > 0) {
+    next.kokurikulerConfigs = mergeByKey(
+      next.kokurikulerConfigs || [],
+      patch.upsertKokurikulerConfigs,
+      kokuConfigKey
+    );
+  }
   if (patch.upsertNilaiMapel && patch.upsertNilaiMapel.length > 0) {
     next.nilaiMapel = mergeByKey(next.nilaiMapel || [], patch.upsertNilaiMapel, nilaiMapelKey);
   }

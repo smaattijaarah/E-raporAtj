@@ -39,7 +39,7 @@ export function EkskulAttendanceModule() {
           k.semester === selectedSemester
       );
       const base: KehadiranCatatanSiswa = existing || {
-        id: `kh_${siswaId}_${Date.now()}`,
+        id: `kh_${siswaId}_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
         siswaId,
         kelasId: selectedKelasId,
         tahunAjaran: selectedTahunAjaran,
@@ -111,7 +111,7 @@ export function EkskulAttendanceModule() {
           e.semester === selectedSemester
       );
       const base: NilaiEkskulSiswa = existing || {
-        id: `ne_${siswaId}_${Date.now()}`,
+        id: `ne_${siswaId}_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
         siswaId,
         kelasId: selectedKelasId,
         tahunAjaran: selectedTahunAjaran,
@@ -153,7 +153,7 @@ export function EkskulAttendanceModule() {
           e.semester === selectedSemester
       );
       const base: NilaiEkskulSiswa = existing || {
-        id: `ne_${siswaId}_${Date.now()}`,
+        id: `ne_${siswaId}_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
         siswaId,
         kelasId: selectedKelasId,
         tahunAjaran: selectedTahunAjaran,

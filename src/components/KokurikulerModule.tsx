@@ -5,23 +5,34 @@ import { useApp } from '@/context/AppContext';
 import { generateKokurikulerDescriptions } from '@/lib/grading';
 import { KegiatanKokurikuler, NilaiKokurikulerSiswa } from '@/lib/types';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
-import { Award, Plus, Trash2, Sparkles, Sliders } from 'lucide-react';
+import { Award, Plus, Trash2, Sparkles, Sliders, RefreshCw } from 'lucide-react';
 
 export function KokurikulerModule() {
-  const { db, updateDb, selectedKelasId, selectedTahunAjaran, selectedSemester } = useApp();
+  const {
+    db,
+    updateDb,
+    selectedKelasId,
+    selectedTahunAjaran,
+    selectedSemester,
+    syncLatestData,
+    syncingSheets,
+  } = useApp();
   const [showConfig, setShowConfig] = useState(true);
 
+  const currentKelas = db.kelasList.find((k) => k.id === selectedKelasId);
   const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
+  const matchedConfig = db.kokurikulerConfigs.find(
+    (c) =>
+      c.kelasId === selectedKelasId &&
+      c.tahunAjaran === selectedTahunAjaran &&
+      c.semester === selectedSemester
+  );
+
   const currentConfig: KegiatanKokurikuler =
-    db.kokurikulerConfigs.find(
-      (c) =>
-        c.kelasId === selectedKelasId &&
-        c.tahunAjaran === selectedTahunAjaran &&
-        c.semester === selectedSemester
-    ) ||
+    matchedConfig ||
     db.kokurikulerConfigs[0] || {
-      id: `koku_${selectedKelasId}_${Date.now()}`,
+      id: `koku_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
       kelasId: selectedKelasId,
       tahunAjaran: selectedTahunAjaran,
       semester: selectedSemester,
@@ -53,14 +64,18 @@ export function KokurikulerModule() {
 
   const handleUpdateConfig = (patch: Partial<KegiatanKokurikuler>) => {
     updateDb((prev) => {
-      const exists = prev.kokurikulerConfigs.some(
+      const existingCfg = prev.kokurikulerConfigs.find(
         (c) =>
           c.kelasId === selectedKelasId &&
           c.tahunAjaran === selectedTahunAjaran &&
           c.semester === selectedSemester
       );
+      const baseCfg = existingCfg || prev.kokurikulerConfigs[0] || currentConfig;
       const updatedConfig: KegiatanKokurikuler = {
-        ...currentConfig,
+        ...baseCfg,
+        id:
+          existingCfg?.id ||
+          `koku_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
         kelasId: selectedKelasId,
         tahunAjaran: selectedTahunAjaran,
         semester: selectedSemester,
@@ -68,7 +83,7 @@ export function KokurikulerModule() {
       };
       return {
         ...prev,
-        kokurikulerConfigs: exists
+        kokurikulerConfigs: existingCfg
           ? prev.kokurikulerConfigs.map((c) =>
               c.kelasId === selectedKelasId &&
               c.tahunAjaran === selectedTahunAjaran &&
@@ -139,7 +154,7 @@ export function KokurikulerModule() {
           n.semester === selectedSemester
       );
       const base: NilaiKokurikulerSiswa = existing || {
-        id: `nk_${siswaId}_${Date.now()}`,
+        id: `nk_${siswaId}_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
         siswaId,
         kelasId: selectedKelasId,
         tahunAjaran: selectedTahunAjaran,
@@ -191,14 +206,44 @@ export function KokurikulerModule() {
               <Award className="w-5 h-5 text-purple-600" />
               Kokurikuler 8 Dimensi Profil Lulusan
             </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Kelas <strong>{currentKelas?.nama || selectedKelasId}</strong> • Semester{' '}
+              <strong>{selectedSemester}</strong> • Tahun Pelajaran{' '}
+              <strong>{selectedTahunAjaran}</strong> •{' '}
+              <span className="text-purple-700 font-semibold">
+                {
+                  siswaKelas.filter((s) =>
+                    db.nilaiKokurikuler.some(
+                      (n) =>
+                        n.siswaId === s.id &&
+                        n.kelasId === selectedKelasId &&
+                        n.tahunAjaran === selectedTahunAjaran &&
+                        n.semester === selectedSemester
+                    )
+                  ).length
+                }
+                /{siswaKelas.length} siswa tersimpan
+              </span>
+            </p>
           </div>
-          <button
-            onClick={() => setShowConfig(!showConfig)}
-            className="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-semibold flex items-center gap-1.5"
-          >
-            <Sliders className="w-4 h-4" />
-            {showConfig ? 'Sembunyikan Setup DPL' : 'Tampilkan Setup Kegiatan & 8 DPL'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => syncLatestData()}
+              disabled={syncingSheets}
+              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingSheets ? 'animate-spin' : ''}`} />
+              Segarkan Data
+            </button>
+            <button
+              onClick={() => setShowConfig(!showConfig)}
+              className="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Sliders className="w-4 h-4" />
+              {showConfig ? 'Sembunyikan Setup DPL' : 'Tampilkan Setup Kegiatan & 8 DPL'}
+            </button>
+          </div>
         </div>
 
         {showConfig && (

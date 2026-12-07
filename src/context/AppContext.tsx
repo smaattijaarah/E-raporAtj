@@ -36,7 +36,10 @@ interface AppContextType {
 }
 
 const CACHE_DB_KEY = 'eraport_cached_db';
+const PENDING_DB_PATCH_KEY = 'eraport_pending_db_patch';
 const PENDING_SHEET_PATCH_KEY = 'eraport_pending_sheet_patch';
+const SELECTED_TAHUN_KEY = 'eraport_selected_tahun_ajaran';
+const SELECTED_SEMESTER_KEY = 'eraport_selected_semester';
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -48,8 +51,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [selectedKelasId, setSelectedKelasId] = useState<string>('kls_5');
-  const [selectedTahunAjaran, setSelectedTahunAjaran] = useState<string>('2025/2026');
-  const [selectedSemester, setSelectedSemester] = useState<'1 (Satu)' | '2 (Dua)'>('1 (Satu)');
+  const [selectedTahunAjaran, setSelectedTahunAjaranState] = useState<string>('2025/2026');
+  const [selectedSemester, setSelectedSemesterState] = useState<'1 (Satu)' | '2 (Dua)'>('1 (Satu)');
+
+  const setSelectedTahunAjaran = useCallback((ta: string) => {
+    setSelectedTahunAjaranState(ta);
+    try {
+      localStorage.setItem(SELECTED_TAHUN_KEY, ta);
+    } catch {}
+  }, []);
+
+  const setSelectedSemester = useCallback((sem: '1 (Satu)' | '2 (Dua)') => {
+    setSelectedSemesterState(sem);
+    try {
+      localStorage.setItem(SELECTED_SEMESTER_KEY, sem);
+    } catch {}
+  }, []);
 
   const dbRef = useRef<AppDatabase>(initialDatabase);
   const cacheWriteTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -64,6 +81,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const dbPushInFlightRef = useRef<boolean>(false);
   const sheetPushInFlightRef = useRef<boolean>(false);
   const syncInFlightRef = useRef<boolean>(false);
+
+  const persistPendingDbPatch = useCallback((patch: DatabasePatch) => {
+    try {
+      if (isPatchEmpty(patch)) {
+        localStorage.removeItem(PENDING_DB_PATCH_KEY);
+      } else {
+        localStorage.setItem(PENDING_DB_PATCH_KEY, JSON.stringify(patch));
+      }
+    } catch {}
+  }, []);
 
   const persistPendingSheetPatch = useCallback((patch: DatabasePatch) => {
     try {
@@ -152,8 +179,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           db: dbRef.current,
         }),
       });
-      if (res.ok) {
-        const json = await res.json();
+      const json = await res.json();
+      if (res.ok && json?.ok) {
         inFlightSheetPatchRef.current = {};
         if (json.db) {
           const remaining = getAllLocalPendingPatch();
@@ -172,7 +199,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         return true;
       } else {
-        // Kembalikan ke antrean bila server sibuk
+        // Kembalikan ke antrean bila server / Google Apps Script gagal atau sibuk
         pendingSheetPatchRef.current = mergeDatabasePatches(
           patchToSend,
           pendingSheetPatchRef.current
@@ -225,12 +252,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const handleBeforeUnload = () => {
       try {
         localStorage.setItem(CACHE_DB_KEY, JSON.stringify(dbRef.current));
-        const pendingAll = mergeDatabasePatches(
+        const pendingDbAll = mergeDatabasePatches(
+          pendingDbPatchRef.current,
+          inFlightDbPatchRef.current
+        );
+        if (!isPatchEmpty(pendingDbAll)) {
+          localStorage.setItem(PENDING_DB_PATCH_KEY, JSON.stringify(pendingDbAll));
+        }
+        const pendingSheetAll = mergeDatabasePatches(
           pendingSheetPatchRef.current,
           inFlightSheetPatchRef.current
         );
-        if (!isPatchEmpty(pendingAll)) {
-          localStorage.setItem(PENDING_SHEET_PATCH_KEY, JSON.stringify(pendingAll));
+        if (!isPatchEmpty(pendingSheetAll)) {
+          localStorage.setItem(PENDING_SHEET_PATCH_KEY, JSON.stringify(pendingSheetAll));
         }
       } catch {}
     };
@@ -246,16 +280,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     async function load() {
       let cachedDb: AppDatabase | null = null;
-      let savedPendingPatch: DatabasePatch = {};
+      let savedPendingDbPatch: DatabasePatch = {};
+      let savedPendingSheetPatch: DatabasePatch = {};
+      let savedTahun: string | null = null;
+      let savedSemester: string | null = null;
       try {
         const rawCache = localStorage.getItem(CACHE_DB_KEY);
         if (rawCache) {
           cachedDb = JSON.parse(rawCache) as AppDatabase;
         }
-        const rawPending = localStorage.getItem(PENDING_SHEET_PATCH_KEY);
-        if (rawPending) {
-          savedPendingPatch = JSON.parse(rawPending) as DatabasePatch;
+        const rawPendingDb = localStorage.getItem(PENDING_DB_PATCH_KEY);
+        if (rawPendingDb) {
+          savedPendingDbPatch = JSON.parse(rawPendingDb) as DatabasePatch;
         }
+        const rawPendingSheet = localStorage.getItem(PENDING_SHEET_PATCH_KEY);
+        if (rawPendingSheet) {
+          savedPendingSheetPatch = JSON.parse(rawPendingSheet) as DatabasePatch;
+        }
+        savedTahun = localStorage.getItem(SELECTED_TAHUN_KEY);
+        savedSemester = localStorage.getItem(SELECTED_SEMESTER_KEY);
       } catch {}
 
       try {
@@ -277,16 +320,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ) {
           data = cachedDb;
         }
-        if (!isPatchEmpty(savedPendingPatch)) {
-          data = applyDatabasePatch(data, savedPendingPatch);
-          pendingSheetPatchRef.current = savedPendingPatch;
+        // Pada Vercel tanpa Google Sheets (atau saat cache lokal menyimpan nilai penilaian yang belum ada di cold-start /api/db),
+        // gabungkan penilaian dari cachedDb bila serverDb kosong pada bagian penilaian tersebut
+        if (serverDb && cachedDb && !serverDb.spreadsheetConfig?.autoSync) {
+          if (
+            (cachedDb.nilaiKokurikuler?.length || 0) > 0 &&
+            (serverDb.nilaiKokurikuler?.length || 0) === 0
+          ) {
+            data = {
+              ...data,
+              kokurikulerConfigs: cachedDb.kokurikulerConfigs || data.kokurikulerConfigs,
+              nilaiKokurikuler: cachedDb.nilaiKokurikuler,
+            };
+          }
+          if (
+            (cachedDb.nilaiMapel?.length || 0) > 0 &&
+            (serverDb.nilaiMapel?.length || 0) === 0
+          ) {
+            data = { ...data, nilaiMapel: cachedDb.nilaiMapel };
+          }
+          if (
+            (cachedDb.nilaiEkskul?.length || 0) > 0 &&
+            (serverDb.nilaiEkskul?.length || 0) === 0
+          ) {
+            data = { ...data, nilaiEkskul: cachedDb.nilaiEkskul };
+          }
+          if (
+            (cachedDb.kehadiranCatatan?.length || 0) > 0 &&
+            (serverDb.kehadiranCatatan?.length || 0) === 0
+          ) {
+            data = { ...data, kehadiranCatatan: cachedDb.kehadiranCatatan };
+          }
+        }
+
+        if (!isPatchEmpty(savedPendingDbPatch)) {
+          data = applyDatabasePatch(data, savedPendingDbPatch);
+          pendingDbPatchRef.current = mergeDatabasePatches(
+            pendingDbPatchRef.current,
+            savedPendingDbPatch
+          );
+        }
+        if (!isPatchEmpty(savedPendingSheetPatch)) {
+          data = applyDatabasePatch(data, savedPendingSheetPatch);
+          pendingSheetPatchRef.current = mergeDatabasePatches(
+            pendingSheetPatchRef.current,
+            savedPendingSheetPatch
+          );
         }
 
         dbRef.current = data;
         setDb(data);
         scheduleCacheWrite(data, true);
-        setSelectedTahunAjaran(data.school.tahunAjaranAktif || '2025/2026');
-        setSelectedSemester(data.school.semesterAktif || '1 (Satu)');
+
+        // Pertahankan pilihan Tahun Pelajaran & Semester terakhir pengguna di browser ini agar tidak reset setiap buka app
+        setSelectedTahunAjaranState(savedTahun || data.school.tahunAjaranAktif || '2025/2026');
+        setSelectedSemesterState(
+          (savedSemester === '1 (Satu)' || savedSemester === '2 (Dua)'
+            ? savedSemester
+            : data.school.semesterAktif) || '1 (Satu)'
+        );
 
         const savedUserId = localStorage.getItem('eraport_auth_user_id');
         if (savedUserId) {
@@ -300,6 +392,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               allowedKelas.find((k) => k.id === 'kls_5') || allowedKelas[0];
             setSelectedKelasId(defaultKls.id);
           }
+        }
+
+        // Jika ada patch lokal yang belum sempat tersimpan ke /api/db, kirim segera di latar belakang
+        if (!isPatchEmpty(pendingDbPatchRef.current)) {
+          setTimeout(async () => {
+            const dbPatch = pendingDbPatchRef.current;
+            pendingDbPatchRef.current = {};
+            try {
+              const res = await fetch('/api/db', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'merge_patch', patch: dbPatch }),
+              });
+              const json = await res.json();
+              if (res.ok && json?.ok) {
+                persistPendingDbPatch(pendingDbPatchRef.current);
+              } else {
+                pendingDbPatchRef.current = mergeDatabasePatches(
+                  dbPatch,
+                  pendingDbPatchRef.current
+                );
+                persistPendingDbPatch(pendingDbPatchRef.current);
+              }
+            } catch {
+              pendingDbPatchRef.current = mergeDatabasePatches(
+                dbPatch,
+                pendingDbPatchRef.current
+              );
+              persistPendingDbPatch(pendingDbPatchRef.current);
+            }
+          }, 100);
         }
 
         // Jalankan sinkronisasi Google Spreadsheet di latar belakang setelah aplikasi sudah terbuka & siap dipakai!
@@ -644,6 +767,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       pendingDbPatchRef.current = mergeDatabasePatches(pendingDbPatchRef.current, patch);
       pendingSheetPatchRef.current = mergeDatabasePatches(pendingSheetPatchRef.current, patch);
+      persistPendingDbPatch(pendingDbPatchRef.current);
       persistPendingSheetPatch(pendingSheetPatchRef.current);
 
       // 2. Simpan cepat ke server lokal/API (/api/db) dalam 250ms setelah berhenti mengetik
@@ -662,9 +786,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'merge_patch', patch: patchToSend }),
           });
-          if (res.ok) {
-            const json = await res.json();
+          const json = await res.json();
+          if (res.ok && json?.ok) {
             inFlightDbPatchRef.current = {};
+            persistPendingDbPatch(pendingDbPatchRef.current);
             if (json.db) {
               // Gabungkan data server + antrean lokal (termasuk ketikan yang sedang menunggu sinkron ke Spreadsheet!)
               const localPending = getAllLocalPendingPatch();
@@ -675,6 +800,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           } else {
             inFlightDbPatchRef.current = {};
+            pendingDbPatchRef.current = mergeDatabasePatches(
+              patchToSend,
+              pendingDbPatchRef.current
+            );
+            persistPendingDbPatch(pendingDbPatchRef.current);
           }
           const hasQueuedSheet =
             Boolean(dbRef.current.spreadsheetConfig?.autoSync && dbRef.current.spreadsheetConfig?.webAppUrl) &&
@@ -705,7 +835,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         scheduleSheetSync(4000);
       }
     },
-    [commitLocalDb, getAllLocalPendingPatch, persistPendingSheetPatch, scheduleSheetSync]
+    [
+      commitLocalDb,
+      getAllLocalPendingPatch,
+      persistPendingDbPatch,
+      persistPendingSheetPatch,
+      scheduleSheetSync,
+    ]
   );
 
   const resetDb = useCallback(async () => {
@@ -722,6 +858,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         inFlightDbPatchRef.current = {};
         pendingSheetPatchRef.current = {};
         inFlightSheetPatchRef.current = {};
+        persistPendingDbPatch({});
         persistPendingSheetPatch({});
         commitLocalDb(json.db, true);
         setLastSaved('Reset ke Data Awal');
@@ -729,7 +866,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setSaving(false);
     }
-  }, [commitLocalDb, persistPendingSheetPatch]);
+  }, [commitLocalDb, persistPendingDbPatch, persistPendingSheetPatch]);
 
   const authenticate = useCallback(
     (username: string, password: string): { ok: boolean; error?: string } => {

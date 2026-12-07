@@ -16,10 +16,17 @@ import {
   Edit3,
 } from 'lucide-react';
 import { Kelas, KKTPRange, MataPelajaran, ScoreColumnConfig, User } from '@/lib/types';
+import { getAvailableTahunAjaran } from '@/lib/studentUtils';
 import { SpreadsheetSyncPanel } from '@/components/SpreadsheetSyncPanel';
 
 export function SettingsModule() {
-  const { db, updateDb, resetDb } = useApp();
+  const {
+    db,
+    updateDb,
+    resetDb,
+    setSelectedTahunAjaran,
+    setSelectedSemester,
+  } = useApp();
   const [subTab, setSubTab] = useState<
     'sekolah' | 'mapel' | 'komponen' | 'kktp' | 'kelas-user' | 'spreadsheet'
   >('sekolah');
@@ -514,6 +521,42 @@ export function SettingsModule() {
                 onChange={(e) => handleSchoolChange('tanggalRapor', e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Tahun Pelajaran Aktif (Default)
+              </label>
+              <select
+                value={db.school.tahunAjaranAktif || '2025/2026'}
+                onChange={(e) => {
+                  handleSchoolChange('tahunAjaranAktif', e.target.value);
+                  setSelectedTahunAjaran(e.target.value);
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"
+              >
+                {getAvailableTahunAjaran(db.school).map((ta) => (
+                  <option key={ta} value={ta}>
+                    {ta}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Semester Aktif (Default)
+              </label>
+              <select
+                value={db.school.semesterAktif || '1 (Satu)'}
+                onChange={(e) => {
+                  const sem = e.target.value as '1 (Satu)' | '2 (Dua)';
+                  handleSchoolChange('semesterAktif', sem);
+                  setSelectedSemester(sem);
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"
+              >
+                <option value="1 (Satu)">1 (Satu)</option>
+                <option value="2 (Dua)">2 (Dua)</option>
+              </select>
             </div>
             <div className="md:col-span-3 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
