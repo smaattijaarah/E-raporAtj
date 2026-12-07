@@ -7,6 +7,7 @@ import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
 import {
   filterActiveMapelsForUser,
   getAllowedKelasForUser,
+  getTPsForMapelAndClass,
   isMapelPilihanIncluded,
 } from '@/lib/dbMerge';
 import { NilaiMapelSiswa } from '@/lib/types';
@@ -72,17 +73,7 @@ export function SubjectGradingModule() {
 
   const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
-  const tpForMapel = db.tpList
-    .filter(
-      (tp) =>
-        tp.mapelId === activeMapel?.id &&
-        (tp.kelasId === 'ALL' || tp.kelasId === selectedKelasId)
-    )
-    .sort((a, b) => {
-      const numA = parseInt(a.kode.replace(/\D/g, ''), 10) || 0;
-      const numB = parseInt(b.kode.replace(/\D/g, ''), 10) || 0;
-      return numA - numB;
-    });
+  const tpForMapel = getTPsForMapelAndClass(db.tpList, activeMapel?.id, selectedKelasId);
 
   const activeScoreCols = db.scoreColumns.filter((c) => c.aktif);
   const harianCols = activeScoreCols.filter((c) => c.kategori === 'harian' || c.kategori === 'lainnya');

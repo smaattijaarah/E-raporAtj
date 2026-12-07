@@ -6,6 +6,7 @@ import {
   NilaiEkskulSiswa,
   NilaiKokurikulerSiswa,
   NilaiMapelSiswa,
+  TujuanPembelajaran,
   User,
 } from './types';
 
@@ -308,4 +309,23 @@ export function getPrintableMapelsForClass(
         isMapelPilihanIncluded(db.raporMapelPilihanConfig, kelasId, m)
     )
     .sort((a, b) => a.urutan - b.urutan);
+}
+
+/**
+ * Mengambil daftar Tujuan Pembelajaran (TP) khusus untuk mata pelajaran dan kelas tertentu,
+ * diurutkan berdasarkan nomor kode TP (TP1, TP2, dst.).
+ */
+export function getTPsForMapelAndClass(
+  tpList: TujuanPembelajaran[],
+  mapelId: string | undefined,
+  kelasId: string
+): TujuanPembelajaran[] {
+  if (!mapelId) return [];
+  return tpList
+    .filter((tp) => tp.mapelId === mapelId && tp.kelasId === kelasId)
+    .sort((a, b) => {
+      const numA = parseInt(a.kode.replace(/\D/g, ''), 10) || 0;
+      const numB = parseInt(b.kode.replace(/\D/g, ''), 10) || 0;
+      return numA - numB;
+    });
 }

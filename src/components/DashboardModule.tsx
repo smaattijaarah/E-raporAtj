@@ -4,7 +4,7 @@ import React from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
-import { getPrintableMapelsForClass } from '@/lib/dbMerge';
+import { getPrintableMapelsForClass, getTPsForMapelAndClass } from '@/lib/dbMerge';
 import {
   Users,
   BookOpen,
@@ -43,12 +43,10 @@ export function DashboardModule({ onNavigate }: { onNavigate: (tab: string) => v
     totalSiswaFields > 0 ? Math.round((filledSiswaFields / totalSiswaFields) * 100) : 0;
 
   // 2. Pencocokan TP Completeness
+  const tpKelasCount = db.tpList.filter((tp) => tp.kelasId === selectedKelasId).length;
   const mapelsWithTP = activeMapels.filter((m) =>
-    db.tpList.some(
-      (tp) =>
-        tp.mapelId === m.id &&
-        (tp.kelasId === 'ALL' || tp.kelasId === selectedKelasId) &&
-        tp.deskripsi.trim().length > 0
+    getTPsForMapelAndClass(db.tpList, m.id, selectedKelasId).some(
+      (tp) => tp.deskripsi.trim().length > 0
     )
   ).length;
   const pctTP =
@@ -70,9 +68,7 @@ export function DashboardModule({ onNavigate }: { onNavigate: (tab: string) => v
           n.tahunAjaran === selectedTahunAjaran &&
           n.semester === selectedSemester
       );
-      const tps = db.tpList.filter(
-        (t) => t.mapelId === m.id && (t.kelasId === 'ALL' || t.kelasId === selectedKelasId)
-      );
+      const tps = getTPsForMapelAndClass(db.tpList, m.id, selectedKelasId);
       const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList);
       if (calc.nilaiAkhir !== null) {
         jumlah += calc.nilaiAkhir;
@@ -125,7 +121,7 @@ export function DashboardModule({ onNavigate }: { onNavigate: (tab: string) => v
           <div className="text-xs text-slate-500 font-medium">Mata Pelajaran & TP</div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="text-2xl font-bold text-slate-800">{activeMapels.length} Mapel</span>
-            <span className="text-xs text-slate-500">{db.tpList.length} Butir TP</span>
+            <span className="text-xs text-slate-500">{tpKelasCount} Butir TP</span>
           </div>
           <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-600">
             <span>Pencocokan TP</span>

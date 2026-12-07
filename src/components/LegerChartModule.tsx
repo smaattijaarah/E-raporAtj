@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateSubjectGrade } from '@/lib/grading';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
-import { getPrintableMapelsForClass } from '@/lib/dbMerge';
+import { getPrintableMapelsForClass, getTPsForMapelAndClass } from '@/lib/dbMerge';
 import { BarChart3, Download, Table2, FileText, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -50,9 +50,7 @@ export function LegerChartModule() {
           n.tahunAjaran === selectedTahunAjaran &&
           n.semester === selectedSemester
       );
-      const tps = db.tpList.filter(
-        (t) => t.mapelId === m.id && (t.kelasId === 'ALL' || t.kelasId === selectedKelasId)
-      );
+      const tps = getTPsForMapelAndClass(db.tpList, m.id, selectedKelasId);
       const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList, {
         namaSiswa: s.nama,
         sapaan: db.school.sapaanDeskripsi,

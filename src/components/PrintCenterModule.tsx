@@ -8,7 +8,11 @@ import {
 } from '@/lib/grading';
 import { Siswa } from '@/lib/types';
 import { filterSiswaByKelasAndYear, normalizeDateToYMD } from '@/lib/studentUtils';
-import { getPrintableMapelsForClass, isMapelPilihanIncluded } from '@/lib/dbMerge';
+import {
+  getPrintableMapelsForClass,
+  getTPsForMapelAndClass,
+  isMapelPilihanIncluded,
+} from '@/lib/dbMerge';
 import {
   Printer,
   BookOpen,
@@ -327,11 +331,7 @@ export function PrintCenterModule() {
                       n.tahunAjaran === selectedTahunAjaran &&
                       n.semester === selectedSemester
                   );
-                  const tps = db.tpList.filter(
-                    (t) =>
-                      t.mapelId === m.id &&
-                      (t.kelasId === 'ALL' || t.kelasId === selectedKelasId)
-                  );
+                  const tps = getTPsForMapelAndClass(db.tpList, m.id, selectedKelasId);
                   const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList);
                   return calc.nilaiAkhir !== null;
                 }).length;
@@ -558,11 +558,7 @@ export function PrintCenterModule() {
                           n.tahunAjaran === selectedTahunAjaran &&
                           n.semester === selectedSemester
                       );
-                      const tps = db.tpList.filter(
-                        (t) =>
-                          t.mapelId === m.id &&
-                          (t.kelasId === 'ALL' || t.kelasId === selectedKelasId)
-                      );
+                      const tps = getTPsForMapelAndClass(db.tpList, m.id, selectedKelasId);
                       const calc = calculateSubjectGrade(
                         rec,
                         tps,

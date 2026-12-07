@@ -4,7 +4,16 @@ import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { KehadiranCatatanSiswa, NilaiEkskulSiswa } from '@/lib/types';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
-import { CalendarCheck, Trophy, Plus, Trash2, Sparkles } from 'lucide-react';
+import {
+  CalendarCheck,
+  Trophy,
+  Plus,
+  Trash2,
+  Sparkles,
+  ArrowLeft,
+  ArrowRight,
+  Lock,
+} from 'lucide-react';
 
 export function EkskulAttendanceModule() {
   const { db, updateDb, selectedKelasId, selectedTahunAjaran, selectedSemester } = useApp();
@@ -170,19 +179,76 @@ export function EkskulAttendanceModule() {
 
   const handleAddEkskul = () => {
     if (!newEkskulName.trim()) return;
-    updateDb((prev) => ({
-      ...prev,
-      ekskulList: [
-        ...prev.ekskulList,
-        {
-          id: `eks_${Date.now()}`,
-          urutan: prev.ekskulList.length + 1,
-          nama: newEkskulName.trim(),
-          aktif: true,
-        },
-      ],
-    }));
+    updateDb((prev) => {
+      const maxUrutan = prev.ekskulList.reduce(
+        (max, item) => Math.max(max, Number(item.urutan) || 0),
+        0
+      );
+      return {
+        ...prev,
+        ekskulList: [
+          ...prev.ekskulList,
+          {
+            id: `eks_${Date.now()}`,
+            urutan: maxUrutan + 1,
+            nama: newEkskulName.trim(),
+            aktif: true,
+          },
+        ],
+      };
+    });
     setNewEkskulName('');
+  };
+
+  const handleMoveEkskul = (eksId: string, direction: 'prev' | 'next') => {
+    updateDb((prev) => {
+      const sortedActive = [...prev.ekskulList]
+        .filter((e) => e.aktif)
+        .sort((a, b) => a.urutan - b.urutan);
+      const idx = sortedActive.findIndex((e) => e.id === eksId);
+      if (idx < 0) return prev;
+      const targetIdx = direction === 'prev' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= sortedActive.length) return prev;
+
+      const swapped = [...sortedActive];
+      const temp = swapped[idx];
+      swapped[idx] = swapped[targetIdx];
+      swapped[targetIdx] = temp;
+
+      const urutanMap = new Map<string, number>();
+      swapped.forEach((item, i) => urutanMap.set(item.id, i + 1));
+
+      return {
+        ...prev,
+        ekskulList: prev.ekskulList.map((item) =>
+          urutanMap.has(item.id) ? { ...item, urutan: urutanMap.get(item.id)! } : item
+        ),
+      };
+    });
+  };
+
+  const handleSetEkskulUrutan = (eksId: string, targetUrutan: number) => {
+    const cleanPos = Math.max(1, Math.round(targetUrutan) || 1);
+    updateDb((prev) => {
+      const sortedActive = [...prev.ekskulList]
+        .filter((e) => e.aktif)
+        .sort((a, b) => a.urutan - b.urutan);
+      const moving = sortedActive.find((e) => e.id === eksId);
+      if (!moving) return prev;
+      const without = sortedActive.filter((e) => e.id !== eksId);
+      const insertIdx = Math.min(without.length, Math.max(0, cleanPos - 1));
+      without.splice(insertIdx, 0, moving);
+
+      const urutanMap = new Map<string, number>();
+      without.forEach((item, i) => urutanMap.set(item.id, i + 1));
+
+      return {
+        ...prev,
+        ekskulList: prev.ekskulList.map((item) =>
+          urutanMap.has(item.id) ? { ...item, urutan: urutanMap.get(item.id)! } : item
+        ),
+      };
+    });
   };
 
   return (
@@ -342,18 +408,77 @@ export function EkskulAttendanceModule() {
       {/* TAB EKSTRAKURIKULER */}
       {subTab === 'ekskul' && (
         <div className="space-y-3">
+          {/* Panel Pengunci Urutan Ekstrakurikuler di Rapor */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                <Lock className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Urutan Cetak Ekstrakurikuler di Rapor (Terkunci dari Kiri ke Kanan):</span>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                Geser atau ubah nomor urutan agar ekskul yang diinginkan selalu tercetak lebih dulu
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {activeEkskuls.map((eks, idx) => (
+                <div
+                  key={eks.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200 text-xs"
+                >
+                  <span className="text-[11px] font-bold text-indigo-700">#</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={activeEkskuls.length}
+                    value={idx + 1}
+                    onChange={(e) => handleSetEkskulUrutan(eks.id, Number(e.target.value))}
+                    className="w-10 text-center px-1 py-0.5 rounded border border-indigo-300 bg-white font-bold text-indigo-900 text-xs"
+                    title="Ubah nomor urutan ekskul ini"
+                  />
+                  <span className="font-semibold text-slate-800">{eks.nama}</span>
+                  <div className="inline-flex items-center gap-0.5 ml-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveEkskul(eks.id, 'prev')}
+                      className="p-0.5 rounded hover:bg-indigo-200/70 text-indigo-700 disabled:opacity-30"
+                      title="Geser lebih dulu"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === activeEkskuls.length - 1}
+                      onClick={() => handleMoveEkskul(eks.id, 'next')}
+                      className="p-0.5 rounded hover:bg-indigo-200/70 text-indigo-700 disabled:opacity-30"
+                      title="Geser lebih belakang"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-100 text-slate-700 uppercase font-bold">
                   <th className="p-2.5 border border-slate-200 w-10 text-center">No</th>
                   <th className="p-2.5 border border-slate-200 w-52 text-left">Nama Siswa</th>
-                  {activeEkskuls.map((eks) => (
+                  {activeEkskuls.map((eks, idx) => (
                     <th
                       key={eks.id}
                       className="p-2 border border-slate-200 min-w-[240px] text-left bg-indigo-50/50 text-indigo-950"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold shrink-0"
+                          title={`Urutan cetak ke-${idx + 1}`}
+                        >
+                          #{idx + 1}
+                        </span>
                         <input
                           type="text"
                           value={eks.nama}
@@ -367,20 +492,40 @@ export function EkskulAttendanceModule() {
                           }
                           className="bg-transparent font-bold text-indigo-950 border-b border-transparent hover:border-indigo-300 focus:border-indigo-600 outline-none w-full"
                         />
-                        {activeEkskuls.length > 1 && (
+                        <div className="inline-flex items-center gap-0.5 shrink-0">
                           <button
-                            onClick={() =>
-                              updateDb((prev) => ({
-                                ...prev,
-                                ekskulList: prev.ekskulList.filter((item) => item.id !== eks.id),
-                              }))
-                            }
-                            className="text-rose-500 hover:bg-rose-50 p-1 rounded"
-                            title="Hapus Ekskul"
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveEkskul(eks.id, 'prev')}
+                            className="p-1 rounded text-indigo-700 hover:bg-indigo-100 disabled:opacity-30"
+                            title="Geser ke kiri (tulis lebih dulu)"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <ArrowLeft className="w-3.5 h-3.5" />
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            disabled={idx === activeEkskuls.length - 1}
+                            onClick={() => handleMoveEkskul(eks.id, 'next')}
+                            className="p-1 rounded text-indigo-700 hover:bg-indigo-100 disabled:opacity-30"
+                            title="Geser ke kanan"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                          {activeEkskuls.length > 1 && (
+                            <button
+                              onClick={() =>
+                                updateDb((prev) => ({
+                                  ...prev,
+                                  ekskulList: prev.ekskulList.filter((item) => item.id !== eks.id),
+                                }))
+                              }
+                              className="text-rose-500 hover:bg-rose-50 p-1 rounded"
+                              title="Hapus Ekskul"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </th>
                   ))}
