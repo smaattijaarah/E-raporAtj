@@ -475,7 +475,7 @@ export function PrintCenterModule() {
             return (
               <div
                 key={siswa.id}
-                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[14mm] print:py-0 text-black ${
+                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[18mm] print:py-0 text-black ${
                   sIdx < targetStudents.length - 1 ? 'page-break' : ''
                 }`}
               >
@@ -483,12 +483,12 @@ export function PrintCenterModule() {
                 <table className="w-full text-xs border-collapse mb-5">
                   <thead>
                     <tr className="hidden print:table-row">
-                      <th colSpan={4} className="h-[12mm] p-0 border-0 bg-white"></th>
+                      <th colSpan={4} className="h-[20mm] p-0 border-0 bg-white"></th>
                     </tr>
                   </thead>
                   <tfoot className="hidden print:table-footer-group">
                     <tr>
-                      <td colSpan={4} className="h-[10mm] p-0 border-0"></td>
+                      <td colSpan={4} className="h-[20mm] p-0 border-0"></td>
                     </tr>
                   </tfoot>
                   <tbody>
@@ -624,12 +624,12 @@ export function PrintCenterModule() {
                 <table className="w-full border-collapse">
                   <thead className="hidden print:table-header-group">
                     <tr>
-                      <td className="h-[12mm] p-0 border-0"></td>
+                      <td className="h-[20mm] p-0 border-0"></td>
                     </tr>
                   </thead>
                   <tfoot className="hidden print:table-footer-group">
                     <tr>
-                      <td className="h-[12mm] p-0 border-0"></td>
+                      <td className="h-[20mm] p-0 border-0"></td>
                     </tr>
                   </tfoot>
                   <tbody>
@@ -839,9 +839,9 @@ export function PrintCenterModule() {
         {/* 2. CETAK SAMPUL / COVER RAPOR (Sesuai Sheet 'Cover') */}
         {docType === 'cover' &&
           targetStudents.map((siswa, sIdx) => (
-            <div
+              <div
               key={siswa.id}
-              className={`bg-white mx-auto max-w-[210mm] min-h-[285mm] p-12 border-4 border-double border-slate-800 shadow-md print:shadow-none flex flex-col justify-between text-center text-black ${
+              className={`bg-white mx-auto max-w-[210mm] min-h-[285mm] p-12 border-4 border-double border-slate-800 shadow-md print:shadow-none print:px-[18mm] print:py-[20mm] flex flex-col justify-between text-center text-black ${
                 sIdx < targetStudents.length - 1 ? 'page-break' : ''
               }`}
             >
@@ -904,7 +904,7 @@ export function PrintCenterModule() {
           targetStudents.map((siswa, sIdx) => (
             <div
               key={siswa.id}
-              className={`bg-white mx-auto max-w-[210mm] p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 text-black space-y-8 ${
+              className={`bg-white mx-auto max-w-[210mm] p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[18mm] print:py-[20mm] text-black space-y-8 ${
                 sIdx < targetStudents.length - 1 ? 'page-break' : ''
               }`}
             >
@@ -1030,7 +1030,7 @@ export function PrintCenterModule() {
           targetStudents.map((siswa, sIdx) => (
             <div
               key={siswa.id}
-              className={`bg-white mx-auto max-w-[210mm] p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 text-black space-y-6 ${
+              className={`bg-white mx-auto max-w-[210mm] p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[18mm] print:py-[20mm] text-black space-y-6 ${
                 sIdx < targetStudents.length - 1 ? 'page-break' : ''
               }`}
             >
@@ -1084,7 +1084,7 @@ export function PrintCenterModule() {
 
         {/* 5. DAFTAR PENERIMAAN RAPOR (Sesuai Sheet 'Penerimaan Rapor') */}
         {docType === 'penerimaan' && (
-          <div className="bg-white mx-auto max-w-[210mm] p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 text-black space-y-6">
+          <div className="bg-white mx-auto max-w-[210mm] p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[18mm] print:py-[20mm] text-black space-y-6">
             <div className="text-center">
               <h1 className="text-base font-bold uppercase">
                 DAFTAR PENERIMAAN RAPOR SEMESTER {selectedSemester}
@@ -1144,7 +1144,7 @@ export function PrintCenterModule() {
 
         {/* 6. LABEL NAMA MAP RAPOR (Sesuai Sheet 'Label') */}
         {docType === 'label' && (
-          <div className="bg-white mx-auto max-w-[210mm] p-8 border border-slate-300 shadow-md print:shadow-none print:border-0 text-black">
+          <div className="bg-white mx-auto max-w-[210mm] p-8 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[18mm] print:py-[20mm] text-black">
             <div className="grid grid-cols-2 gap-4">
               {siswaKelas.map((s) => (
                 <div
