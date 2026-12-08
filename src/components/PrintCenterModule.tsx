@@ -617,24 +617,11 @@ export function PrintCenterModule() {
                         </React.Fragment>
                       );
                     })}
-                  </tbody>
-                </table>
-
-                {/* Bagian Lanjutan (Kokurikuler, Ekskul, Kehadiran, Tanda Tangan) per baris terpisah agar margin halaman terjaga & tidak terpotong */}
-                <table className="w-full border-collapse">
-                  <thead className="hidden print:table-header-group">
                     <tr>
-                      <td className="h-[20mm] p-0 border-0"></td>
+                      <td colSpan={4} className="h-5 p-0 border-0"></td>
                     </tr>
-                  </thead>
-                  <tfoot className="hidden print:table-footer-group">
                     <tr>
-                      <td className="h-[20mm] p-0 border-0"></td>
-                    </tr>
-                  </tfoot>
-                  <tbody>
-                    <tr>
-                      <td className="p-0 border-0">
+                      <td colSpan={4} className="p-0 border-0">
                         {/* Bagian Kokurikuler (Sesuai Sheet Cetak Rapor baris 43-47) */}
                         <div className="mb-5 avoid-break">
                   <table className="w-full text-xs border-collapse border border-black">
@@ -660,7 +647,7 @@ export function PrintCenterModule() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="p-0 border-0">
+                      <td colSpan={4} className="p-0 border-0">
                 <div className="mb-5 avoid-break">
                   <table className="w-full text-xs border-collapse border border-black">
                     <thead>
@@ -708,7 +695,7 @@ export function PrintCenterModule() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="p-0 border-0">
+                      <td colSpan={4} className="p-0 border-0">
                 <div className="grid grid-cols-12 gap-4 mb-5 avoid-break">
                   <div className="col-span-5">
                     <table className="w-full text-xs border-collapse border border-black">
@@ -767,7 +754,7 @@ export function PrintCenterModule() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="p-0 border-0">
+                      <td colSpan={4} className="p-0 border-0">
                 <div className="mb-6 avoid-break">
                   <table className="w-full text-xs border-collapse border border-black">
                     <thead>
@@ -789,7 +776,7 @@ export function PrintCenterModule() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="p-0 border-0">
+                      <td colSpan={4} className="p-0 border-0">
                 <div className="text-xs avoid-break space-y-6">
                   <div className="grid grid-cols-2">
                     <div className="text-center">
