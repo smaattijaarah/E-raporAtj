@@ -239,6 +239,14 @@ export interface SpreadsheetConfig {
   lastSyncMessage?: string;
 }
 
+export interface RaporMapelGabunganItem {
+  id: string;
+  nama: string; // e.g. "Ilmu Pengetahuan Alam (IPA)" atau "Ilmu Pengetahuan Sosial (IPS)"
+  urutan: number;
+  sourceMapelIds: string[];
+  aktif: boolean;
+}
+
 export interface AppDatabase {
   spreadsheetConfig?: SpreadsheetConfig;
   school: SchoolProfile;
@@ -259,4 +267,6 @@ export interface AppDatabase {
   mutasiList: MutasiSiswa[];
   // Konfigurasi ceklis Mapel Pilihan yang dimasukkan ke cetak rapor per kelas: { [kelasId]: { [mapelId]: boolean } }
   raporMapelPilihanConfig?: Record<string, Record<string, boolean>>;
+  // Konfigurasi gabung/rekap beberapa mapel menjadi 1 baris di Cetak Rapor per kelas (mis. IPA & IPS untuk Kelas X)
+  raporMapelGabunganConfig?: Record<string, RaporMapelGabunganItem[]>;
 }

@@ -1,12 +1,15 @@
 import {
+  AppDatabase,
   KKTPRange,
   MataPelajaran,
   NilaiMapelSiswa,
   ScoreColumnConfig,
+  Siswa,
   TujuanPembelajaran,
   KegiatanKokurikuler,
   NilaiKokurikulerSiswa,
 } from './types';
+import { getTPsForMapelAndClass } from './dbMerge';
 
 export function getPredikatKKTP(score: number, kktpList: KKTPRange[]): KKTPRange {
   const sorted = [...kktpList].sort((a, b) => b.min - a.min);
@@ -368,4 +371,129 @@ export function generateCatatanWaliKelasByNilai(params: {
   }
 
   return catatan;
+}
+
+export interface PrintableRaporSubjectRow {
+  key: string;
+  nama: string;
+  urutan: number;
+  nilaiAkhir: number | null;
+  capaianTertinggi: string;
+  capaianTerendah: string;
+  isGabungan?: boolean;
+  sourceCount?: number;
+}
+
+/**
+ * Menyusun baris tabel Mata Pelajaran untuk Cetak Rapor satu siswa pada kelas tertentu.
+ * Jika kelas memiliki konfigurasi `raporMapelGabunganConfig` yang aktif (misal IPA & IPS di Kelas X),
+ * mapel komponennya dirata-ratakan nilainya dan digabung ke 1 baris IPA / IPS,
+ * sedangkan nilai inputan & Leger tetap tersimpan lengkap per mapel.
+ */
+export function buildRaporSubjectRows(params: {
+  db: AppDatabase;
+  siswa: Siswa;
+  kelasId: string;
+  tahunAjaran: string;
+  semester: string;
+  printableMapels: MataPelajaran[];
+}): PrintableRaporSubjectRow[] {
+  const { db, siswa, kelasId, tahunAjaran, semester, printableMapels } = params;
+  const gabunganConfigs = (db.raporMapelGabunganConfig?.[kelasId] || []).filter(
+    (g) => g.aktif && g.sourceMapelIds.length > 0
+  );
+
+  const absorbedIds = new Set<string>();
+  gabunganConfigs.forEach((g) => {
+    g.sourceMapelIds.forEach((id) => absorbedIds.add(id));
+  });
+
+  const rows: PrintableRaporSubjectRow[] = [];
+
+  // 1. Mapel reguler (yang tidak dilebur ke gabungan IPA/IPS)
+  for (const m of printableMapels) {
+    if (absorbedIds.has(m.id)) continue;
+    const rec = db.nilaiMapel.find(
+      (n) =>
+        n.siswaId === siswa.id &&
+        n.mapelId === m.id &&
+        n.kelasId === kelasId &&
+        n.tahunAjaran === tahunAjaran &&
+        n.semester === semester
+    );
+    const tps = getTPsForMapelAndClass(db.tpList, m.id, kelasId);
+    const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList, {
+      namaSiswa: siswa.nama,
+      sapaan: db.school.sapaanDeskripsi,
+    });
+    rows.push({
+      key: m.id,
+      nama: m.nama,
+      urutan: m.urutan,
+      nilaiAkhir: calc.nilaiAkhir,
+      capaianTertinggi: calc.capaianTertinggi,
+      capaianTerendah: calc.capaianTerendah,
+    });
+  }
+
+  // 2. Baris gabungan (mis. Ilmu Pengetahuan Alam (IPA) & Ilmu Pengetahuan Sosial (IPS))
+  for (const g of gabunganConfigs) {
+    const sourceMapels = db.mapelList.filter(
+      (m) => m.aktif && g.sourceMapelIds.includes(m.id)
+    );
+    const filledCalcs: { mapel: MataPelajaran; calc: CalculatedSubjectGrade; score: number }[] = [];
+
+    for (const sm of sourceMapels) {
+      const rec = db.nilaiMapel.find(
+        (n) =>
+          n.siswaId === siswa.id &&
+          n.mapelId === sm.id &&
+          n.kelasId === kelasId &&
+          n.tahunAjaran === tahunAjaran &&
+          n.semester === semester
+      );
+      const tps = getTPsForMapelAndClass(db.tpList, sm.id, kelasId);
+      const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList, {
+        namaSiswa: siswa.nama,
+        sapaan: db.school.sapaanDeskripsi,
+      });
+      if (calc.nilaiAkhir !== null) {
+        filledCalcs.push({ mapel: sm, calc, score: calc.nilaiAkhir });
+      }
+    }
+
+    let nilaiAkhir: number | null = null;
+    let capaianTertinggi = '';
+    let capaianTerendah = '';
+
+    if (filledCalcs.length > 0) {
+      const sum = filledCalcs.reduce((acc, item) => acc + item.score, 0);
+      nilaiAkhir = Math.round(sum / filledCalcs.length);
+
+      const sortedDesc = [...filledCalcs].sort((a, b) => b.score - a.score);
+      const bestWithDesc =
+        sortedDesc.find((item) => item.calc.capaianTertinggi.trim().length > 0) || sortedDesc[0];
+      const worstWithDesc =
+        [...sortedDesc]
+          .reverse()
+          .find((item) => item.calc.capaianTerendah.trim().length > 0) ||
+        sortedDesc[sortedDesc.length - 1];
+
+      capaianTertinggi = bestWithDesc?.calc.capaianTertinggi || '';
+      capaianTerendah = worstWithDesc?.calc.capaianTerendah || '';
+    }
+
+    rows.push({
+      key: g.id,
+      nama: g.nama,
+      urutan: g.urutan,
+      nilaiAkhir,
+      capaianTertinggi,
+      capaianTerendah,
+      isGabungan: true,
+      sourceCount: sourceMapels.length,
+    });
+  }
+
+  return rows.sort((a, b) => a.urutan - b.urutan);
 }

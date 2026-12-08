@@ -34,6 +34,7 @@ const SECTION_KEYS: (keyof AppDatabase)[] = [
   'siswaList',
   'mutasiList',
   'raporMapelPilihanConfig',
+  'raporMapelGabunganConfig',
 ];
 
 function kokuConfigKey(c: KegiatanKokurikuler): string {

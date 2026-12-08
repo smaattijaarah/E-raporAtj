@@ -3,10 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import {
+  buildRaporSubjectRows,
   calculateSubjectGrade,
   generateKokurikulerDescriptions,
 } from '@/lib/grading';
-import { Siswa } from '@/lib/types';
+import { RaporMapelGabunganItem, Siswa } from '@/lib/types';
 import { filterSiswaByKelasAndYear, normalizeDateToYMD } from '@/lib/studentUtils';
 import {
   getPrintableMapelsForClass,
@@ -27,6 +28,9 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  Layers,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 
 type PrintDocType =
@@ -94,6 +98,7 @@ export function PrintCenterModule() {
   const [selectedSiswaId, setSelectedSiswaId] = useState<string>(
     siswaKelas[0]?.id || 'sis_1'
   );
+  const [showGabungPanel, setShowGabungPanel] = useState<boolean>(false);
 
   const allPilihanMapels = db.mapelList
     .filter(
@@ -134,6 +139,89 @@ export function PrintCenterModule() {
         },
       },
     }));
+  };
+
+  const allJenjangMapels = db.mapelList
+    .filter((m) => m.aktif && (!m.jenjang?.length || m.jenjang.includes(db.school.jenjang)))
+    .sort((a, b) => a.urutan - b.urutan);
+
+  const kelasGabunganList: RaporMapelGabunganItem[] =
+    db.raporMapelGabunganConfig?.[selectedKelasId] || [];
+
+  const updateKelasGabungan = (nextItems: RaporMapelGabunganItem[]) => {
+    updateDb((prev) => ({
+      ...prev,
+      raporMapelGabunganConfig: {
+        ...(prev.raporMapelGabunganConfig || {}),
+        [selectedKelasId]: nextItems,
+      },
+    }));
+  };
+
+  const handleCreatePresetIpaIps = () => {
+    const ipaKeywords = ['biologi', 'fisika', 'kimia', 'matematika tingkat lanjut', 'mtk lanjut'];
+    const ipsKeywords = ['ekonomi', 'geografi', 'sosiologi', 'sejarah peminatan'];
+
+    const ipaIds = allJenjangMapels
+      .filter((m) => ipaKeywords.some((kw) => m.nama.toLowerCase().includes(kw)))
+      .map((m) => m.id);
+    const ipsIds = allJenjangMapels
+      .filter((m) => ipsKeywords.some((kw) => m.nama.toLowerCase().includes(kw)))
+      .map((m) => m.id);
+
+    const newPreset: RaporMapelGabunganItem[] = [
+      {
+        id: `gab_ipa_${selectedKelasId}_${Date.now()}`,
+        nama: 'Ilmu Pengetahuan Alam (IPA)',
+        urutan: 5,
+        sourceMapelIds: ipaIds,
+        aktif: true,
+      },
+      {
+        id: `gab_ips_${selectedKelasId}_${Date.now() + 1}`,
+        nama: 'Ilmu Pengetahuan Sosial (IPS)',
+        urutan: 6,
+        sourceMapelIds: ipsIds,
+        aktif: true,
+      },
+    ];
+    updateKelasGabungan(newPreset);
+    setShowGabungPanel(true);
+  };
+
+  const handleAddGabunganGroup = () => {
+    const nextItem: RaporMapelGabunganItem = {
+      id: `gab_${selectedKelasId}_${Date.now()}`,
+      nama: 'Mapel Gabungan Baru',
+      urutan: allJenjangMapels.length + kelasGabunganList.length + 1,
+      sourceMapelIds: [],
+      aktif: true,
+    };
+    updateKelasGabungan([...kelasGabunganList, nextItem]);
+    setShowGabungPanel(true);
+  };
+
+  const handleUpdateGabunganGroup = (
+    id: string,
+    patch: Partial<RaporMapelGabunganItem>
+  ) => {
+    updateKelasGabungan(
+      kelasGabunganList.map((g) => (g.id === id ? { ...g, ...patch } : g))
+    );
+  };
+
+  const handleToggleGabunganSource = (groupId: string, mapelId: string) => {
+    const target = kelasGabunganList.find((g) => g.id === groupId);
+    if (!target) return;
+    const exists = target.sourceMapelIds.includes(mapelId);
+    const nextIds = exists
+      ? target.sourceMapelIds.filter((id) => id !== mapelId)
+      : [...target.sourceMapelIds, mapelId];
+    handleUpdateGabunganGroup(groupId, { sourceMapelIds: nextIds });
+  };
+
+  const handleDeleteGabunganGroup = (id: string) => {
+    updateKelasGabungan(kelasGabunganList.filter((g) => g.id !== id));
   };
 
   const activeEkskuls = db.ekskulList
@@ -306,6 +394,150 @@ export function PrintCenterModule() {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Panel Pengaturan Rekap / Gabung Mapel di Cetak Rapor (contoh: IPA & IPS untuk Kelas X) */}
+        {docType === 'rapor' && (
+          <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-teal-700 shrink-0" />
+                <div>
+                  <span className="font-bold text-teal-950">
+                    Rekap Gabung Mapel di Cetak Rapor (IPA / IPS) — Kelas {currentKelas?.nama}
+                  </span>
+                  <span className="text-[11px] text-teal-700 block sm:inline sm:ml-2">
+                    (Input Nilai &amp; Leger tetap semua mapel; di rapor kelas ini dirata-ratakan)
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {kelasGabunganList.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCreatePresetIpaIps}
+                    className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold"
+                  >
+                    + Buat Paket IPA &amp; IPS (Kelas X)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowGabungPanel(!showGabungPanel)}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-teal-300 text-teal-800 hover:bg-teal-100 text-[11px] font-semibold"
+                >
+                  {showGabungPanel
+                    ? 'Tutup Pengaturan Gabung'
+                    : `Atur Gabung Mapel (${kelasGabunganList.filter((g) => g.aktif).length} Aktif)`}
+                </button>
+              </div>
+            </div>
+
+            {showGabungPanel && (
+              <div className="space-y-3 pt-2 border-t border-teal-200/80">
+                {kelasGabunganList.map((grp) => (
+                  <div
+                    key={grp.id}
+                    className="p-3 rounded-lg bg-white border border-teal-200 space-y-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 justify-between">
+                      <div className="flex flex-wrap items-center gap-2 flex-1">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-teal-900">
+                          <input
+                            type="checkbox"
+                            checked={grp.aktif}
+                            onChange={(e) =>
+                              handleUpdateGabunganGroup(grp.id, { aktif: e.target.checked })
+                            }
+                            className="w-4 h-4 accent-teal-700 cursor-pointer"
+                          />
+                          <span>Aktif</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={grp.nama}
+                          onChange={(e) =>
+                            handleUpdateGabunganGroup(grp.id, { nama: e.target.value })
+                          }
+                          placeholder="Nama di Rapor (mis: Ilmu Pengetahuan Alam (IPA))"
+                          className="flex-1 min-w-[220px] px-2.5 py-1 rounded border border-slate-300 font-bold text-slate-800"
+                        />
+                        <div className="flex items-center gap-1">
+                          <span className="text-[11px] text-slate-500">Urutan:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={grp.urutan}
+                            onChange={(e) =>
+                              handleUpdateGabunganGroup(grp.id, {
+                                urutan: Number(e.target.value) || 1,
+                              })
+                            }
+                            className="w-14 px-2 py-1 text-center rounded border border-slate-300 font-semibold"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGabunganGroup(grp.id)}
+                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded"
+                        title="Hapus grup gabungan ini"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
+                        Pilih Mapel yang Dirata-ratakan ke &ldquo;{grp.nama}&rdquo;:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {allJenjangMapels.map((m) => {
+                          const selected = grp.sourceMapelIds.includes(m.id);
+                          return (
+                            <label
+                              key={m.id}
+                              className={`px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 transition ${
+                                selected
+                                  ? 'bg-teal-700 text-white border-teal-700'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selected}
+                                onChange={() => handleToggleGabunganSource(grp.id, m.id)}
+                                className="hidden"
+                              />
+                              <span>
+                                {m.nama} ({m.kode})
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="flex justify-between items-center">
+                  <button
+                    type="button"
+                    onClick={handleAddGabunganGroup}
+                    className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Tambah Grup Gabungan Lain
+                  </button>
+                  {kelasGabunganList.length > 0 && (
+                    <span className="text-[11px] text-teal-800">
+                      Mapel yang dicentang di atas otomatis dilebur pada cetakan rapor Kelas{' '}
+                      <strong>{currentKelas?.nama}</strong> saja.
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -560,30 +792,20 @@ export function PrintCenterModule() {
                       <th className="border border-black p-2 w-20">Nilai Akhir</th>
                       <th className="border border-black p-2">Capaian Kompetensi</th>
                     </tr>
-                    {activeMapels.map((m, idx) => {
-                      const rec = db.nilaiMapel.find(
-                        (n) =>
-                          n.siswaId === siswa.id &&
-                          n.mapelId === m.id &&
-                          n.kelasId === selectedKelasId &&
-                          n.tahunAjaran === selectedTahunAjaran &&
-                          n.semester === selectedSemester
-                      );
-                      const tps = getTPsForMapelAndClass(db.tpList, m.id, selectedKelasId);
-                      const calc = calculateSubjectGrade(
-                        rec,
-                        tps,
-                        db.scoreColumns,
-                        db.kktpList,
-                        { namaSiswa: siswa.nama, sapaan: db.school.sapaanDeskripsi }
-                      );
-
+                    {buildRaporSubjectRows({
+                      db,
+                      siswa,
+                      kelasId: selectedKelasId,
+                      tahunAjaran: selectedTahunAjaran,
+                      semester: selectedSemester,
+                      printableMapels: activeMapels,
+                    }).map((row, idx) => {
                       const sameDesc =
-                        calc.capaianTertinggi &&
-                        calc.capaianTertinggi === calc.capaianTerendah;
+                        row.capaianTertinggi &&
+                        row.capaianTertinggi === row.capaianTerendah;
 
                       return (
-                        <React.Fragment key={m.id}>
+                        <React.Fragment key={row.key}>
                           <tr className="avoid-break">
                             <td
                               rowSpan={sameDesc ? 1 : 2}
@@ -595,22 +817,22 @@ export function PrintCenterModule() {
                               rowSpan={sameDesc ? 1 : 2}
                               className="border border-black p-2 align-middle font-medium"
                             >
-                              {m.nama}
+                              {row.nama}
                             </td>
                             <td
                               rowSpan={sameDesc ? 1 : 2}
                               className="border border-black p-2 text-center align-middle font-bold text-sm"
                             >
-                              {calc.nilaiAkhir ?? '-'}
+                              {row.nilaiAkhir ?? '-'}
                             </td>
                             <td className="border border-black p-2 leading-snug">
-                              {calc.capaianTertinggi || '-'}
+                              {row.capaianTertinggi || '-'}
                             </td>
                           </tr>
                           {!sameDesc && (
                             <tr className="avoid-break">
                               <td className="border border-black p-2 leading-snug">
-                                {calc.capaianTerendah || '-'}
+                                {row.capaianTerendah || '-'}
                               </td>
                             </tr>
                           )}
