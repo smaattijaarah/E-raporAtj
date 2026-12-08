@@ -1,9 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { KehadiranCatatanSiswa, NilaiEkskulSiswa } from '@/lib/types';
 import { filterSiswaByKelasAndYear } from '@/lib/studentUtils';
+import {
+  calculateSubjectGrade,
+  generateCatatanWaliKelasByNilai,
+  StudentSubjectFinalScore,
+} from '@/lib/grading';
+import { getPrintableMapelsForClass, getTPsForMapelAndClass } from '@/lib/dbMerge';
 import {
   CalendarCheck,
   Trophy,
@@ -21,6 +27,54 @@ export function EkskulAttendanceModule() {
   const [newEkskulName, setNewEkskulName] = useState('');
 
   const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
+
+  const activeMapels = useMemo(
+    () => getPrintableMapelsForClass(db, selectedKelasId),
+    [db, selectedKelasId]
+  );
+
+  // Hitung nilai akhir tiap mapel dan rata-ratanya untuk setiap siswa di kelas & periode aktif
+  const studentScoresSummary = useMemo(() => {
+    const map = new Map<
+      string,
+      { scores: StudentSubjectFinalScore[]; rataRata: number | null }
+    >();
+    siswaKelas.forEach((s) => {
+      const scores: StudentSubjectFinalScore[] = [];
+      for (const m of activeMapels) {
+        const rec = db.nilaiMapel.find(
+          (n) =>
+            n.siswaId === s.id &&
+            n.mapelId === m.id &&
+            n.kelasId === selectedKelasId &&
+            n.tahunAjaran === selectedTahunAjaran &&
+            n.semester === selectedSemester
+        );
+        const tps = getTPsForMapelAndClass(db.tpList, m.id, selectedKelasId);
+        const calc = calculateSubjectGrade(rec, tps, db.scoreColumns, db.kktpList);
+        if (calc.nilaiAkhir !== null) {
+          scores.push({ mapelNama: m.nama, nilaiAkhir: calc.nilaiAkhir });
+        }
+      }
+      const rataRata =
+        scores.length > 0
+          ? Math.round((scores.reduce((sum, x) => sum + x.nilaiAkhir, 0) / scores.length) * 10) /
+            10
+          : null;
+      map.set(s.id, { scores, rataRata });
+    });
+    return map;
+  }, [
+    siswaKelas,
+    activeMapels,
+    db.nilaiMapel,
+    db.tpList,
+    db.scoreColumns,
+    db.kktpList,
+    selectedKelasId,
+    selectedTahunAjaran,
+    selectedSemester,
+  ]);
 
   const activeEkskuls = db.ekskulList
     .filter((e) => e.aktif)
@@ -60,15 +114,19 @@ export function EkskulAttendanceModule() {
     });
   };
 
-  const handleFillDefaultCatatan = () => {
-    const templates = [
-      'Ibu/Bapak guru bangga, kamu selalu datang ke sekolah dengan rajin dan penuh semangat. Teruslah giat belajar dan raih cita-citamu.',
-      'Pertahankan semangat belajarmu dan terus tingkatkan kepercayaan diri serta keaktifan saat berdiskusi di kelas.',
-      'Selamat atas capaian belajarmu semester ini. Tetaplah rendah hati, disiplin, dan gemar membantu teman.',
-    ];
+  const handleFillCatatanByNilai = (overwriteExisting: boolean) => {
+    if (
+      overwriteExisting &&
+      !confirm(
+        'Perbarui semua Catatan Wali Kelas di kelas ini sesuai nilai akhir terbaru siswa? Catatan yang sudah ada akan diganti.'
+      )
+    ) {
+      return;
+    }
+
     updateDb((prev) => {
       const nextList = [...prev.kehadiranCatatan];
-      siswaKelas.forEach((s, idx) => {
+      siswaKelas.forEach((s) => {
         const existingIdx = nextList.findIndex(
           (k) =>
             k.siswaId === s.id &&
@@ -76,16 +134,28 @@ export function EkskulAttendanceModule() {
             k.tahunAjaran === selectedTahunAjaran &&
             k.semester === selectedSemester
         );
+        const alpaCount = existingIdx >= 0 ? nextList[existingIdx].tanpaKeterangan : 0;
+        const summary = studentScoresSummary.get(s.id);
+        const generatedNote = generateCatatanWaliKelasByNilai({
+          scores: summary?.scores || [],
+          kktpList: prev.kktpList,
+          personalization: {
+            namaSiswa: s.nama,
+            sapaan: prev.school.sapaanDeskripsi,
+          },
+          tanpaKeterangan: alpaCount,
+        });
+
         if (existingIdx >= 0) {
-          if (!nextList[existingIdx].catatanWaliKelas.trim()) {
+          if (overwriteExisting || !nextList[existingIdx].catatanWaliKelas.trim()) {
             nextList[existingIdx] = {
               ...nextList[existingIdx],
-              catatanWaliKelas: templates[idx % templates.length],
+              catatanWaliKelas: generatedNote,
             };
           }
         } else {
           nextList.push({
-            id: `kh_${s.id}_${Date.now()}_${idx}`,
+            id: `kh_${s.id}_${selectedKelasId}_${selectedTahunAjaran}_${selectedSemester}`,
             siswaId: s.id,
             kelasId: selectedKelasId,
             tahunAjaran: selectedTahunAjaran,
@@ -93,7 +163,7 @@ export function EkskulAttendanceModule() {
             sakit: 0,
             izin: 0,
             tanpaKeterangan: 0,
-            catatanWaliKelas: templates[idx % templates.length],
+            catatanWaliKelas: generatedNote,
           });
         }
       });
@@ -280,13 +350,24 @@ export function EkskulAttendanceModule() {
         </div>
 
         {subTab === 'kehadiran' && (
-          <button
-            onClick={handleFillDefaultCatatan}
-            className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5"
-          >
-            <Sparkles className="w-4 h-4 text-amber-600" />
-            Isi Otomatis Catatan Wali Kelas yang Kosong
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => handleFillCatatanByNilai(false)}
+              className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5"
+              title="Mengisi otomatis catatan yang masih kosong berdasarkan nilai akhir masing-masing siswa"
+            >
+              <Sparkles className="w-4 h-4 text-amber-600" />
+              Isi Otomatis Catatan Sesuai Nilai (Kosong)
+            </button>
+            <button
+              onClick={() => handleFillCatatanByNilai(true)}
+              className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-semibold flex items-center gap-1.5"
+              title="Buat ulang seluruh catatan wali kelas berdasarkan rata-rata nilai akhir dan mapel tertinggi/terendah siswa"
+            >
+              <Sparkles className="w-4 h-4 text-indigo-600" />
+              Perbarui Semua Sesuai Nilai Akhir
+            </button>
+          </div>
         )}
 
         {subTab === 'ekskul' && (
@@ -316,6 +397,9 @@ export function EkskulAttendanceModule() {
               <tr className="bg-slate-100 text-slate-700 uppercase font-bold">
                 <th className="p-2.5 border border-slate-200 w-10 text-center">No</th>
                 <th className="p-2.5 border border-slate-200 w-56 text-left">Nama Siswa</th>
+                <th className="p-2.5 border border-slate-200 w-24 text-center bg-indigo-50 text-indigo-900">
+                  Rata-Rata NR
+                </th>
                 <th className="p-2.5 border border-slate-200 w-20 text-center bg-amber-50 text-amber-900">
                   Sakit
                 </th>
@@ -339,6 +423,7 @@ export function EkskulAttendanceModule() {
                     k.tahunAjaran === selectedTahunAjaran &&
                     k.semester === selectedSemester
                 );
+                const summary = studentScoresSummary.get(s.id);
                 return (
                   <tr key={s.id} className="hover:bg-slate-50">
                     <td className="p-2 border border-slate-200 text-center font-semibold">
@@ -346,6 +431,18 @@ export function EkskulAttendanceModule() {
                     </td>
                     <td className="p-2 border border-slate-200 font-semibold text-slate-900">
                       {s.nama}
+                    </td>
+                    <td className="p-2 border border-slate-200 text-center bg-indigo-50/40 font-bold text-indigo-900">
+                      {summary?.rataRata !== null && summary?.rataRata !== undefined ? (
+                        <div>
+                          <span>{summary.rataRata}</span>
+                          <div className="text-[10px] font-normal text-slate-500">
+                            ({summary.scores.length} mapel)
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 font-normal">-</span>
+                      )}
                     </td>
                     <td className="p-1.5 border border-slate-200 text-center">
                       <input

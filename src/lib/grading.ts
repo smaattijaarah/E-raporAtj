@@ -294,3 +294,78 @@ export function generateKokurikulerDescriptions(
     paragrafLengkap: [kalimatPembuka, ...kalimatDimensi].join(' '),
   };
 }
+
+export interface StudentSubjectFinalScore {
+  mapelNama: string;
+  nilaiAkhir: number;
+}
+
+/**
+ * Menghasilkan Catatan Wali Kelas otomatis berdasarkan nilai akhir seluruh mata pelajaran yang didapat siswa
+ * (deterministik sesuai KKTP dan capaian mapel tertinggi/terendah, bukan acak).
+ */
+export function generateCatatanWaliKelasByNilai(params: {
+  scores: StudentSubjectFinalScore[];
+  kktpList: KKTPRange[];
+  personalization?: DescriptionPersonalization;
+  tanpaKeterangan?: number;
+}): string {
+  const { scores, kktpList, personalization, tanpaKeterangan = 0 } = params;
+  const subjek = buildSubjekDeskripsi(personalization);
+
+  if (scores.length === 0) {
+    const absNote =
+      tanpaKeterangan >= 3
+        ? ' Diharapkan dapat meningkatkan kedisiplinan kehadiran di sekolah.'
+        : '';
+    return `${subjek} diharapkan terus menjaga semangat belajar, kedisiplinan, serta aktif dalam kegiatan pembelajaran di kelas pada semester ini.${absNote}`;
+  }
+
+  const total = scores.reduce((acc, s) => acc + s.nilaiAkhir, 0);
+  const rataRata = Math.round((total / scores.length) * 10) / 10;
+  const sortedDesc = [...scores].sort((a, b) => b.nilaiAkhir - a.nilaiAkhir);
+  const highest = sortedDesc[0];
+  const lowest = sortedDesc[sortedDesc.length - 1];
+
+  // Tentukan kategori predikat KKTP berdasarkan nilai rata-rata siswa
+  const sortedKktp = [...kktpList].sort((a, b) => b.min - a.min);
+  const tierIdx = sortedKktp.findIndex(
+    (k) => rataRata >= k.min && rataRata <= k.max
+  );
+  const matchedKktp = getPredikatKKTP(Math.round(rataRata), kktpList);
+  const predLower = matchedKktp.predikat.toLowerCase();
+
+  let catatan = '';
+
+  if (tierIdx === 0 || predLower.includes('sangat baik')) {
+    catatan = `${subjek} menunjukkan capaian belajar yang sangat baik pada semester ini dengan rata-rata nilai akhir ${rataRata}, terutama menonjol pada mata pelajaran ${highest.mapelNama} (${highest.nilaiAkhir}). Pertahankan prestasi, kerendahan hati, dan jadilah teladan bagi teman-teman.`;
+  } else if (tierIdx === 1 || predLower.includes('baik')) {
+    const focusPart =
+      lowest.mapelNama !== highest.mapelNama && highest.nilaiAkhir - lowest.nilaiAkhir >= 5
+        ? ` Terus tingkatkan ketekunan belajar khususnya pada mata pelajaran ${lowest.mapelNama} (${lowest.nilaiAkhir}) agar hasilnya semakin optimal.`
+        : ' Terus pertahankan konsistensi belajar dan keaktifan di kelas.';
+    catatan = `Capaian belajar ${subjek} sudah baik pada semester ini dengan rata-rata nilai akhir ${rataRata}, terutama pada mata pelajaran ${highest.mapelNama} (${highest.nilaiAkhir}).${focusPart}`;
+  } else if (tierIdx === 2 || predLower.includes('cukup')) {
+    const strengthPart =
+      highest.nilaiAkhir >= (sortedKktp[1]?.min ?? 75)
+        ? ` yang terlihat baik pada mata pelajaran ${highest.mapelNama} (${highest.nilaiAkhir}),`
+        : '';
+    const improveTarget =
+      lowest.mapelNama !== highest.mapelNama
+        ? ` terutama pada mata pelajaran ${lowest.mapelNama} (${lowest.nilaiAkhir})`
+        : '';
+    catatan = `${subjek} memiliki potensi yang terus berkembang${strengthPart} dengan rata-rata nilai akhir ${rataRata}. Tingkatkan disiplin belajar, kerjakan tugas tepat waktu, dan perbanyak latihan${improveTarget} agar capaian kompetensi semakin meningkat.`;
+  } else {
+    const improveTarget =
+      scores.length > 1
+        ? ` terutama pada mata pelajaran ${lowest.mapelNama} (${lowest.nilaiAkhir})`
+        : ` pada mata pelajaran ${lowest.mapelNama} (${lowest.nilaiAkhir})`;
+    catatan = `${subjek} memerlukan bimbingan dan pendampingan belajar lebih intensif pada semester ini (rata-rata nilai akhir ${rataRata}),${improveTarget}. Diharapkan kerja sama antara orang tua dan guru serta semangat berlatih lebih rutin agar hasilnya meningkat.`;
+  }
+
+  if (tanpaKeterangan >= 3) {
+    catatan += ` Selain itu, perlu perhatian khusus untuk meningkatkan kedisiplinan kehadiran di sekolah.`;
+  }
+
+  return catatan;
+}
