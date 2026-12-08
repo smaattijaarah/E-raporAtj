@@ -23,6 +23,7 @@ import {
   Download,
   Upload,
   AlertCircle,
+  Save,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -37,6 +38,8 @@ export function SubjectGradingModule() {
     currentUser,
     syncLatestData,
     syncingSheets,
+    saving,
+    lastSaved,
   } = useApp();
 
   const availableMapels = filterActiveMapelsForUser(
@@ -462,6 +465,20 @@ export function SubjectGradingModule() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 ${
+                saving || syncingSheets
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              <Save className="w-3.5 h-3.5" />
+              {saving
+                ? 'Menyimpan...'
+                : syncingSheets
+                ? 'Sinkron Spreadsheet...'
+                : lastSaved || 'Tersimpan Otomatis'}
+            </span>
             <input
               ref={excelInputRef}
               type="file"

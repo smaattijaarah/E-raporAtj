@@ -436,11 +436,20 @@ export function PrintCenterModule() {
         </div>
       </div>
 
-      {/* PRINTABLE AREA */}
-      <div
-        className="space-y-8 print:space-y-0"
+      {/* PRINTABLE AREA — dibungkus tabel margin cetak agar header/footer browser hilang (@page margin: 0) namun margin tiap halaman tetap rapi */}
+      <table
+        className="w-full border-collapse"
         style={{ fontFamily: FONT_FAMILY_MAP[printFont] }}
       >
+        <thead className="hidden print:table-header-group">
+          <tr>
+            <td className="h-[12mm] p-0 border-0"></td>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="p-0 border-0 print:px-[14mm]">
+              <div className="space-y-8 print:space-y-0">
         {/* 1. CETAK RAPOR HASIL BELAJAR (Sesuai Sheet 'Cetak Rapor') */}
         {docType === 'rapor' &&
           targetStudents.map((siswa, sIdx) => {
@@ -778,8 +787,8 @@ export function PrintCenterModule() {
                   </div>
                 </div>
 
-                {/* Footer Kecil Rapor */}
-                <div className="mt-6 pt-2 border-t border-slate-300 text-[10px] text-slate-500 flex justify-between">
+                {/* Footer Kecil Rapor (disembunyikan saat dicetak agar kertas bersih tanpa footer) */}
+                <div className="mt-6 pt-2 border-t border-slate-300 text-[10px] text-slate-500 flex justify-between print:hidden">
                   <span>
                     Rapor Tahun Ajaran {selectedTahunAjaran} - Kelas {currentKelas?.nama} - Semester{' '}
                     {selectedSemester} - {siswa.nama}
@@ -1116,7 +1125,16 @@ export function PrintCenterModule() {
             </div>
           </div>
         )}
-      </div>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+        <tfoot className="hidden print:table-footer-group">
+          <tr>
+            <td className="h-[12mm] p-0 border-0"></td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
   );
 }

@@ -320,9 +320,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ) {
           data = cachedDb;
         }
-        // Pada Vercel tanpa Google Sheets (atau saat cache lokal menyimpan nilai penilaian yang belum ada di cold-start /api/db),
-        // gabungkan penilaian dari cachedDb bila serverDb kosong pada bagian penilaian tersebut
-        if (serverDb && cachedDb && !serverDb.spreadsheetConfig?.autoSync) {
+        // Pada Vercel / cold-start /api/db, lindungi data penilaian dari cachedDb bila serverDb kosong
+        // pada bagian tersebut (baik saat autoSync aktif maupun nonaktif)
+        if (serverDb && cachedDb) {
           if (
             (cachedDb.nilaiKokurikuler?.length || 0) > 0 &&
             (serverDb.nilaiKokurikuler?.length || 0) === 0
@@ -445,10 +445,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   const pullJson = await pullRes.json();
                   if (pullJson.ok && pullJson.db) {
                     const localPending = getAllLocalPendingPatch();
-                    const merged = isPatchEmpty(localPending)
-                      ? pullJson.db
-                      : applyDatabasePatch(pullJson.db, localPending);
-                    commitLocalDb(merged);
+                    let remoteWithLocal = isPatchEmpty(localPending)
+                      ? (pullJson.db as AppDatabase)
+                      : applyDatabasePatch(pullJson.db as AppDatabase, localPending);
+
+                    // Jangan sampai tarikan Google Sheets yang lebih lama/kosong menghapus nilai yang baru diinput lokal
+                    const cur = dbRef.current;
+                    if (
+                      (cur.nilaiMapel?.length || 0) > 0 &&
+                      (remoteWithLocal.nilaiMapel?.length || 0) === 0
+                    ) {
+                      remoteWithLocal = { ...remoteWithLocal, nilaiMapel: cur.nilaiMapel };
+                    }
+                    if (
+                      (cur.nilaiKokurikuler?.length || 0) > 0 &&
+                      (remoteWithLocal.nilaiKokurikuler?.length || 0) === 0
+                    ) {
+                      remoteWithLocal = {
+                        ...remoteWithLocal,
+                        kokurikulerConfigs: cur.kokurikulerConfigs,
+                        nilaiKokurikuler: cur.nilaiKokurikuler,
+                      };
+                    }
+                    commitLocalDb(remoteWithLocal, true);
                     setLastSaved('Tersinkron dari Spreadsheet');
                   }
                 }
@@ -760,8 +779,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (nextState === prevState) return;
 
       const patch = extractDatabasePatch(prevState, nextState);
-      // 1. LANGSUNG masuk seketika di memori aplikasi & UI (0 ms, tidak perlu menunggu Spreadsheet!)
-      commitLocalDb(nextState);
+      // 1. LANGSUNG masuk seketika di memori aplikasi & cache browser agar tidak hilang saat refresh
+      commitLocalDb(nextState, true);
 
       if (isPatchEmpty(patch)) return;
 
