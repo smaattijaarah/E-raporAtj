@@ -436,20 +436,11 @@ export function PrintCenterModule() {
         </div>
       </div>
 
-      {/* PRINTABLE AREA — dibungkus tabel margin cetak agar header/footer browser hilang (@page margin: 0) namun margin tiap halaman tetap rapi */}
-      <table
-        className="w-full border-collapse"
+      {/* PRINTABLE AREA */}
+      <div
+        className="space-y-8 print:space-y-0"
         style={{ fontFamily: FONT_FAMILY_MAP[printFont] }}
       >
-        <thead className="hidden print:table-header-group">
-          <tr>
-            <td className="h-[12mm] p-0 border-0"></td>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td className="p-0 border-0 print:px-[14mm]">
-              <div className="space-y-8 print:space-y-0">
         {/* 1. CETAK RAPOR HASIL BELAJAR (Sesuai Sheet 'Cetak Rapor') */}
         {docType === 'rapor' &&
           targetStudents.map((siswa, sIdx) => {
@@ -484,7 +475,7 @@ export function PrintCenterModule() {
             return (
               <div
                 key={siswa.id}
-                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:p-0 text-black ${
+                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[14mm] print:py-[10mm] text-black ${
                   sIdx < targetStudents.length - 1 ? 'page-break' : ''
                 }`}
               >
@@ -1125,16 +1116,7 @@ export function PrintCenterModule() {
             </div>
           </div>
         )}
-              </div>
-            </td>
-          </tr>
-        </tbody>
-        <tfoot className="hidden print:table-footer-group">
-          <tr>
-            <td className="h-[12mm] p-0 border-0"></td>
-          </tr>
-        </tfoot>
-      </table>
+      </div>
     </div>
   );
 }

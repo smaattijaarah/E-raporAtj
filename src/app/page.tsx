@@ -232,7 +232,7 @@ export default function HomePage() {
       : currentKelas;
 
   return (
-    <div className="min-h-screen flex bg-[#f4f6f8] text-slate-800">
+    <div className="min-h-screen flex bg-[#f4f6f8] text-slate-800 print:block print:min-h-0 print:bg-white">
       {/* Mobile Sidebar Overlay */}
       {mobileMenuOpen && (
         <div
@@ -487,7 +487,7 @@ export default function HomePage() {
         </header>
 
         {/* Main Content Workspace */}
-        <main className="flex-1 p-4 md:p-5 overflow-x-hidden print:p-0">
+        <main className="flex-1 p-4 md:p-5 overflow-x-hidden print:p-0 print:overflow-visible">
           {effectiveTab === 'dashboard' && <DashboardModule onNavigate={setActiveTab} />}
           {effectiveTab === 'pengaturan' && <SettingsModule />}
           {effectiveTab === 'spreadsheet' && <SpreadsheetSyncPanel />}
