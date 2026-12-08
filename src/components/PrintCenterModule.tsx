@@ -475,7 +475,7 @@ export function PrintCenterModule() {
             return (
               <div
                 key={siswa.id}
-                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[14mm] print:py-[10mm] text-black ${
+                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:p-0 text-black ${
                   sIdx < targetStudents.length - 1 ? 'page-break' : ''
                 }`}
               >
