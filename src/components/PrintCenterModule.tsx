@@ -475,80 +475,91 @@ export function PrintCenterModule() {
             return (
               <div
                 key={siswa.id}
-                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:p-0 text-black ${
+                className={`bg-white mx-auto max-w-[210mm] p-8 md:p-10 border border-slate-300 shadow-md print:shadow-none print:border-0 print:px-[14mm] print:py-0 text-black ${
                   sIdx < targetStudents.length - 1 ? 'page-break' : ''
                 }`}
               >
-                {/* Judul Rapor */}
-                <div className="text-center mb-5">
-                  <h1 className="text-base font-bold uppercase tracking-wide">
-                    LAPORAN HASIL BELAJAR MURID
-                  </h1>
-                  <h2 className="text-base font-bold uppercase tracking-wide">(RAPOR)</h2>
-                </div>
-
-                {/* Header Identitas Murid & Kelas (2 Kolom sesuai Sheet Cetak Rapor) */}
-                <div className="grid grid-cols-12 gap-2 text-xs mb-4 pb-3 border-b-2 border-black">
-                  <div className="col-span-7 space-y-1">
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-4">Nama Murid</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-7 font-bold">{siswa.nama}</span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-4">NIS/NISN</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-7">
-                        {siswa.nis} / {siswa.nisn}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-4">Sekolah</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-7">{db.school.namaSekolah}</span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-4">Alamat</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-7">{db.school.alamat}</span>
-                    </div>
-                  </div>
-
-                  <div className="col-span-5 space-y-1">
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5">Kelas</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-6">{currentKelas?.nama}</span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5">Fase</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-6">{currentKelas?.fase}</span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5">Semester</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-6">{selectedSemester}</span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5">Tahun Ajaran</span>
-                      <span className="col-span-1 text-center">:</span>
-                      <span className="col-span-6">{selectedTahunAjaran}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Tabel Nilai Mata Pelajaran (2 Baris Capaian Kompetensi per Mapel persis seperti Excel) */}
-                <table className="w-full text-xs border-collapse border border-black mb-5">
+                {/* Judul Rapor & Identitas + Tabel Nilai (top-level table agar tidak terpotong di Chrome multi-halaman) */}
+                <table className="w-full text-xs border-collapse mb-5">
                   <thead>
+                    <tr className="hidden print:table-row">
+                      <th colSpan={4} className="h-[12mm] p-0 border-0 bg-white"></th>
+                    </tr>
+                  </thead>
+                  <tfoot className="hidden print:table-footer-group">
+                    <tr>
+                      <td colSpan={4} className="h-[10mm] p-0 border-0"></td>
+                    </tr>
+                  </tfoot>
+                  <tbody>
+                    <tr>
+                      <td colSpan={4} className="p-0 border-0">
+                        {/* Judul Rapor */}
+                        <div className="text-center mb-5">
+                          <h1 className="text-base font-bold uppercase tracking-wide">
+                            LAPORAN HASIL BELAJAR MURID
+                          </h1>
+                          <h2 className="text-base font-bold uppercase tracking-wide">(RAPOR)</h2>
+                        </div>
+
+                        {/* Header Identitas Murid & Kelas (2 Kolom sesuai Sheet Cetak Rapor) */}
+                        <div className="grid grid-cols-12 gap-2 text-xs mb-4 pb-3 border-b-2 border-black">
+                          <div className="col-span-7 space-y-1">
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-4">Nama Murid</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-7 font-bold">{siswa.nama}</span>
+                            </div>
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-4">NIS/NISN</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-7">
+                                {siswa.nis} / {siswa.nisn}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-4">Sekolah</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-7">{db.school.namaSekolah}</span>
+                            </div>
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-4">Alamat</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-7">{db.school.alamat}</span>
+                            </div>
+                          </div>
+
+                          <div className="col-span-5 space-y-1">
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-5">Kelas</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-6">{currentKelas?.nama}</span>
+                            </div>
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-5">Fase</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-6">{currentKelas?.fase}</span>
+                            </div>
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-5">Semester</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-6">{selectedSemester}</span>
+                            </div>
+                            <div className="grid grid-cols-12">
+                              <span className="col-span-5">Tahun Ajaran</span>
+                              <span className="col-span-1 text-center">:</span>
+                              <span className="col-span-6">{selectedTahunAjaran}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
                     <tr className="bg-slate-100 font-bold text-center">
                       <th className="border border-black p-2 w-10">No.</th>
                       <th className="border border-black p-2 w-56 text-left">Mata Pelajaran</th>
                       <th className="border border-black p-2 w-20">Nilai Akhir</th>
                       <th className="border border-black p-2 text-left">Capaian Kompetensi</th>
                     </tr>
-                  </thead>
-                  <tbody>
                     {activeMapels.map((m, idx) => {
                       const rec = db.nilaiMapel.find(
                         (n) =>
@@ -609,8 +620,23 @@ export function PrintCenterModule() {
                   </tbody>
                 </table>
 
-                {/* Bagian Kokurikuler (Sesuai Sheet Cetak Rapor baris 43-47) */}
-                <div className="mb-5 avoid-break">
+                {/* Bagian Lanjutan (Kokurikuler, Ekskul, Kehadiran, Tanda Tangan) per baris terpisah agar margin halaman terjaga & tidak terpotong */}
+                <table className="w-full border-collapse">
+                  <thead className="hidden print:table-header-group">
+                    <tr>
+                      <td className="h-[12mm] p-0 border-0"></td>
+                    </tr>
+                  </thead>
+                  <tfoot className="hidden print:table-footer-group">
+                    <tr>
+                      <td className="h-[12mm] p-0 border-0"></td>
+                    </tr>
+                  </tfoot>
+                  <tbody>
+                    <tr>
+                      <td className="p-0 border-0">
+                        {/* Bagian Kokurikuler (Sesuai Sheet Cetak Rapor baris 43-47) */}
+                        <div className="mb-5 avoid-break">
                   <table className="w-full text-xs border-collapse border border-black">
                     <thead>
                       <tr className="bg-slate-100 font-bold">
@@ -631,6 +657,10 @@ export function PrintCenterModule() {
                 </div>
 
                 {/* Bagian Ekstrakurikuler (Hanya menampilkan ekstrakurikuler yang diikuti oleh siswa tersebut) */}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="p-0 border-0">
                 <div className="mb-5 avoid-break">
                   <table className="w-full text-xs border-collapse border border-black">
                     <thead>
@@ -675,6 +705,10 @@ export function PrintCenterModule() {
                 </div>
 
                 {/* Ketidakhadiran & Catatan Wali Kelas berdampingan (Sesuai Sheet Cetak Rapor baris 57-60) */}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="p-0 border-0">
                 <div className="grid grid-cols-12 gap-4 mb-5 avoid-break">
                   <div className="col-span-5">
                     <table className="w-full text-xs border-collapse border border-black">
@@ -730,6 +764,10 @@ export function PrintCenterModule() {
                 </div>
 
                 {/* Tanggapan Orang Tua / Wali Murid */}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="p-0 border-0">
                 <div className="mb-6 avoid-break">
                   <table className="w-full text-xs border-collapse border border-black">
                     <thead>
@@ -748,6 +786,10 @@ export function PrintCenterModule() {
                 </div>
 
                 {/* Blok Tanda Tangan (Orang Tua, Wali Kelas, Kepala Sekolah) */}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="p-0 border-0">
                 <div className="text-xs avoid-break space-y-6">
                   <div className="grid grid-cols-2">
                     <div className="text-center">
@@ -777,6 +819,10 @@ export function PrintCenterModule() {
                     <p>NUKS {db.school.nipKepalaSekolah}</p>
                   </div>
                 </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
 
                 {/* Footer Kecil Rapor (disembunyikan saat dicetak agar kertas bersih tanpa footer) */}
                 <div className="mt-6 pt-2 border-t border-slate-300 text-[10px] text-slate-500 flex justify-between print:hidden">
