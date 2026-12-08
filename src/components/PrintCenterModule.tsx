@@ -556,9 +556,9 @@ export function PrintCenterModule() {
                     </tr>
                     <tr className="bg-slate-100 font-bold text-center">
                       <th className="border border-black p-2 w-10">No.</th>
-                      <th className="border border-black p-2 w-56 text-left">Mata Pelajaran</th>
+                      <th className="border border-black p-2 w-56">Mata Pelajaran</th>
                       <th className="border border-black p-2 w-20">Nilai Akhir</th>
-                      <th className="border border-black p-2 text-left">Capaian Kompetensi</th>
+                      <th className="border border-black p-2">Capaian Kompetensi</th>
                     </tr>
                     {activeMapels.map((m, idx) => {
                       const rec = db.nilaiMapel.find(
