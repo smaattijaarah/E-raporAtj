@@ -62,6 +62,8 @@ export function SettingsModule() {
   );
   const [migKelasId, setMigKelasId] = useState<string>('ALL');
   const [migStatus, setMigStatus] = useState<string>('');
+  const [schoolSaveStatus, setSchoolSaveStatus] = useState<string>('');
+  const [savingSchoolNow, setSavingSchoolNow] = useState(false);
   const [newMapel, setNewMapel] = useState({
     kode: '',
     nama: '',
@@ -876,6 +878,42 @@ export function SettingsModule() {
                   </button>
                 )}
               </div>
+            </div>
+            <div className="md:col-span-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-500">
+                {schoolSaveStatus ? (
+                  <span className="font-semibold text-emerald-700">{schoolSaveStatus}</span>
+                ) : (
+                  <span>
+                    Perubahan identitas sekolah (termasuk gelar kepala sekolah &amp; nomor telepon) tersimpan otomatis. Klik tombol di kanan untuk langsung mengirim ke Google Spreadsheet.
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={savingSchoolNow}
+                onClick={async () => {
+                  setSavingSchoolNow(true);
+                  setSchoolSaveStatus('');
+                  try {
+                    if (db.spreadsheetConfig?.webAppUrl) {
+                      const res = await pushToGoogleSheets();
+                      setSchoolSaveStatus(
+                        res.ok
+                          ? 'Identitas sekolah berhasil disimpan & disinkronkan ke Spreadsheet!'
+                          : `Tersimpan lokal (${res.message})`
+                      );
+                    } else {
+                      setSchoolSaveStatus('Identitas sekolah tersimpan di aplikasi!');
+                    }
+                  } finally {
+                    setSavingSchoolNow(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold transition"
+              >
+                {savingSchoolNow ? 'Menyimpan...' : 'Simpan & Sinkronkan Identitas Sekolah'}
+              </button>
             </div>
           </div>
         </div>

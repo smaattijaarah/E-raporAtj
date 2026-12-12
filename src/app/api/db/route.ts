@@ -28,12 +28,14 @@ export async function POST(req: NextRequest) {
     }
 
     let savedDb = updatedDb;
+    let persisted = true;
     try {
       savedDb = saveDatabase(updatedDb);
     } catch (saveErr) {
+      persisted = false;
       console.warn('Non-fatal error in saveDatabase:', saveErr);
     }
-    return NextResponse.json({ ok: true, db: savedDb });
+    return NextResponse.json({ ok: true, persisted, db: savedDb });
   } catch (err: any) {
     return NextResponse.json(
       { ok: false, error: err?.message || 'Failed to save database' },

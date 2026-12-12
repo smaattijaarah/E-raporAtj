@@ -311,7 +311,7 @@ function syncReadableSheets(ss, db, nowIso) {
     ['Tanggal Rapor', s.tanggalRapor || ''],
     ['Terakhir Disinkronkan', nowIso]
   ];
-  writeTableToSheet(ss, 'Data Sekolah', ['Atribut', 'Nilai'], schoolRows);
+  writeTableToSheet(ss, 'Data Sekolah', ['Atribut', 'Nilai'], schoolRows, [2]);
 
   // B. Sheet: Kelas & Akun Guru
   var userRows = (db.users || []).map(function(u) {
@@ -373,7 +373,8 @@ function syncReadableSheets(ss, db, nowIso) {
     ss,
     'Data Siswa',
     ['No', 'Kelas', 'NIS', 'NISN', 'Nama Siswa', 'Panggilan', 'L/P', 'Tempat Lahir', 'Tanggal Lahir', 'Agama', 'Status Keluarga', 'Anak Ke', 'Dusun', 'RT', 'RW', 'Desa', 'Kecamatan', 'Kabupaten', 'Nama Ayah', 'Nama Ibu', 'Pekerjaan Ayah', 'Pekerjaan Ibu', 'Telepon Ortu', 'Nama Wali', 'ID Siswa'],
-    siswaRows
+    siswaRows,
+    [3, 4, 14, 15, 23]
   );
 
   // E. Sheet: Data TP
@@ -529,14 +530,22 @@ function formatDateCell(val) {
   return str;
 }
 
-function writeTableToSheet(ss, sheetName, headers, rows) {
+function writeTableToSheet(ss, sheetName, headers, rows, textCols) {
   var sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
     sheet = ss.insertSheet(sheetName);
   }
   sheet.clearContents();
   var allData = [headers].concat(rows.length > 0 ? rows : [headers.map(function() { return ''; })]);
-  sheet.getRange(1, 1, allData.length, headers.length).setValues(allData);
+  var range = sheet.getRange(1, 1, allData.length, headers.length);
+  if (textCols && textCols.length && allData.length > 1) {
+    textCols.forEach(function(colIdx) {
+      if (colIdx >= 1 && colIdx <= headers.length) {
+        sheet.getRange(2, colIdx, allData.length - 1, 1).setNumberFormat('@');
+      }
+    });
+  }
+  range.setValues(allData);
   sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#d9e1f2');
 }
 

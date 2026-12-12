@@ -320,11 +320,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ) {
           data = cachedDb;
         }
-        // Pada Vercel / cold-start /api/db, lindungi data penilaian dari cachedDb bila serverDb kosong
-        // pada bagian tersebut (baik saat autoSync aktif maupun nonaktif)
+        // Pada Vercel / cold-start /api/db, lindungi data penilaian & identitas sekolah dari cachedDb
+        // agar perubahan lokal (seperti gelar kepala sekolah / no telepon) tidak tertimpa file bawaan yang read-only
         if (serverDb && cachedDb) {
           if (!data.spreadsheetConfig?.webAppUrl && cachedDb.spreadsheetConfig?.webAppUrl) {
             data = { ...data, spreadsheetConfig: cachedDb.spreadsheetConfig };
+          }
+          if (cachedDb.school && (cachedDb.school.namaSekolah || cachedDb.school.kepalaSekolah || cachedDb.school.telepon)) {
+            data = { ...data, school: cachedDb.school };
           }
           if (
             (cachedDb.nilaiKokurikuler?.length || 0) > 0 &&
@@ -454,6 +457,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
                     // Jangan sampai tarikan Google Sheets yang lebih lama/kosong menghapus nilai yang baru diinput lokal
                     const cur = dbRef.current;
+                    const preserveZero = (localVal?: string, remoteVal?: string) =>
+                      localVal && /^0\d+$/.test(localVal) && remoteVal === localVal.replace(/^0+/, '')
+                        ? localVal
+                        : remoteVal ?? '';
+                    if (cur.school && remoteWithLocal.school) {
+                      remoteWithLocal = {
+                        ...remoteWithLocal,
+                        school: {
+                          ...remoteWithLocal.school,
+                          telepon: preserveZero(cur.school.telepon, remoteWithLocal.school.telepon),
+                          kodePos: preserveZero(cur.school.kodePos, remoteWithLocal.school.kodePos),
+                          npsn: preserveZero(cur.school.npsn, remoteWithLocal.school.npsn),
+                          nipKepalaSekolah: preserveZero(cur.school.nipKepalaSekolah, remoteWithLocal.school.nipKepalaSekolah),
+                        },
+                      };
+                    }
                     if (
                       (cur.nilaiMapel?.length || 0) > 0 &&
                       (remoteWithLocal.nilaiMapel?.length || 0) === 0
@@ -556,10 +575,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         if (remoteDb) {
           // Selalu gabungkan perubahan lokal (yang masih antre maupun sedang dikirim) di atas data remote
+          const cur = dbRef.current;
+          const preserveZero = (localVal?: string, remoteVal?: string) =>
+            localVal && /^0\d+$/.test(localVal) && remoteVal === localVal.replace(/^0+/, '')
+              ? localVal
+              : remoteVal ?? '';
+          const safeRemoteDb: AppDatabase =
+            cur.school && remoteDb.school
+              ? {
+                  ...remoteDb,
+                  school: {
+                    ...remoteDb.school,
+                    telepon: preserveZero(cur.school.telepon, remoteDb.school.telepon),
+                    kodePos: preserveZero(cur.school.kodePos, remoteDb.school.kodePos),
+                    npsn: preserveZero(cur.school.npsn, remoteDb.school.npsn),
+                    nipKepalaSekolah: preserveZero(cur.school.nipKepalaSekolah, remoteDb.school.nipKepalaSekolah),
+                  },
+                }
+              : remoteDb;
           const localPending = getAllLocalPendingPatch();
           const merged = isPatchEmpty(localPending)
-            ? remoteDb
-            : applyDatabasePatch(remoteDb, localPending);
+            ? safeRemoteDb
+            : applyDatabasePatch(safeRemoteDb, localPending);
 
           commitLocalDb(merged);
           const syncTime = new Date().toLocaleTimeString('id-ID', {
@@ -711,12 +748,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         }
         if (json.db) {
+          const cur = dbRef.current;
+          const preserveZero = (localVal?: string, remoteVal?: string) =>
+            localVal && /^0\d+$/.test(localVal) && remoteVal === localVal.replace(/^0+/, '')
+              ? localVal
+              : remoteVal ?? '';
+          const nextRemote: AppDatabase =
+            cur.school && json.db.school
+              ? {
+                  ...json.db,
+                  school: {
+                    ...json.db.school,
+                    telepon: preserveZero(cur.school.telepon, json.db.school.telepon),
+                    kodePos: preserveZero(cur.school.kodePos, json.db.school.kodePos),
+                    npsn: preserveZero(cur.school.npsn, json.db.school.npsn),
+                    nipKepalaSekolah: preserveZero(cur.school.nipKepalaSekolah, json.db.school.nipKepalaSekolah),
+                  },
+                }
+              : json.db;
           pendingDbPatchRef.current = {};
           inFlightDbPatchRef.current = {};
           pendingSheetPatchRef.current = {};
           inFlightSheetPatchRef.current = {};
           persistPendingSheetPatch({});
-          commitLocalDb(json.db, true);
+          commitLocalDb(nextRemote, true);
         }
         const now = new Date();
         setLastSaved(
