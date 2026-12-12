@@ -323,6 +323,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Pada Vercel / cold-start /api/db, lindungi data penilaian dari cachedDb bila serverDb kosong
         // pada bagian tersebut (baik saat autoSync aktif maupun nonaktif)
         if (serverDb && cachedDb) {
+          if (!data.spreadsheetConfig?.webAppUrl && cachedDb.spreadsheetConfig?.webAppUrl) {
+            data = { ...data, spreadsheetConfig: cachedDb.spreadsheetConfig };
+          }
           if (
             (cachedDb.nilaiKokurikuler?.length || 0) > 0 &&
             (serverDb.nilaiKokurikuler?.length || 0) === 0
@@ -469,9 +472,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                     }
                     commitLocalDb(remoteWithLocal, true);
                     setLastSaved('Tersinkron dari Spreadsheet');
+                  } else {
+                    setLastSaved('Spreadsheet belum dimuat (klik Segarkan)');
                   }
+                } else {
+                  setLastSaved('Gagal tarik Spreadsheet (klik Segarkan)');
                 }
-              } catch {}
+              } catch {
+                setLastSaved('Koneksi Spreadsheet tertunda');
+              }
             }
           }, 150);
         }

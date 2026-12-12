@@ -3,9 +3,9 @@ import './globals.css';
 import { AppProvider } from '@/context/AppContext';
 
 export const metadata: Metadata = {
-  title: 'E-Raport KMPM 2025 — Kurikulum Merdeka Pembelajaran Mendalam',
+  title: 'E-Raport SMA AT-TIJAARAH',
   description:
-    'Aplikasi E-Raport KMPM 2025 Multi-Kelas, Multi-Role, Penilaian Fleksibel, 8 DPL Kokurikuler, dan Cetak Rapor PDF Massal',
+    'Aplikasi E-Raport SMA AT-TIJAARAH, Multi-Kelas, Multi-Role, Penilaian Fleksibel, 8 DPL Kokurikuler, dan Cetak Rapor PDF Massal',
 };
 
 export default function RootLayout({

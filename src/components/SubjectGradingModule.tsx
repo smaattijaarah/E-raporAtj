@@ -34,12 +34,15 @@ export function SubjectGradingModule() {
     selectedKelasId,
     setSelectedKelasId,
     selectedTahunAjaran,
+    setSelectedTahunAjaran,
     selectedSemester,
+    setSelectedSemester,
     currentUser,
     syncLatestData,
     syncingSheets,
     saving,
     lastSaved,
+    pushToGoogleSheets,
   } = useApp();
 
   const availableMapels = filterActiveMapelsForUser(
@@ -77,6 +80,34 @@ export function SubjectGradingModule() {
   const siswaKelas = filterSiswaByKelasAndYear(db.siswaList, selectedKelasId, selectedTahunAjaran);
 
   const tpForMapel = getTPsForMapelAndClass(db.tpList, activeMapel?.id, selectedKelasId);
+
+  // Deteksi jika nilai mapel & kelas ini sebenarnya tersimpan di Tahun Ajaran / Semester lain
+  const hasCurrentPeriodGrades =
+    activeMapel &&
+    siswaKelas.some((s) =>
+      db.nilaiMapel.some(
+        (n) =>
+          n.siswaId === s.id &&
+          n.mapelId === activeMapel.id &&
+          n.kelasId === selectedKelasId &&
+          n.tahunAjaran === selectedTahunAjaran &&
+          n.semester === selectedSemester &&
+          (Object.values(n.nilaiTP || {}).some((v) => typeof v === 'number') ||
+            Object.values(n.nilaiKomponen || {}).some((v) => typeof v === 'number'))
+      )
+    );
+
+  const otherPeriodWithGrades =
+    !hasCurrentPeriodGrades && activeMapel
+      ? db.nilaiMapel.find(
+          (n) =>
+            n.mapelId === activeMapel.id &&
+            n.kelasId === selectedKelasId &&
+            (n.tahunAjaran !== selectedTahunAjaran || n.semester !== selectedSemester) &&
+            (Object.values(n.nilaiTP || {}).some((v) => typeof v === 'number') ||
+              Object.values(n.nilaiKomponen || {}).some((v) => typeof v === 'number'))
+        )
+      : undefined;
 
   const activeScoreCols = db.scoreColumns.filter((c) => c.aktif);
   const harianCols = activeScoreCols.filter((c) => c.kategori === 'harian' || c.kategori === 'lainnya');
@@ -540,7 +571,7 @@ export function SubjectGradingModule() {
               ) : (
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               )}
-              <span>{importStatus.message}</span>
+            <span>{importStatus.message}</span>
             </div>
             <button
               type="button"
@@ -549,6 +580,105 @@ export function SubjectGradingModule() {
             >
               <X className="w-3.5 h-3.5" />
             </button>
+          </div>
+        )}
+
+        {otherPeriodWithGrades && (
+          <div className="px-3.5 py-2.5 rounded-lg border bg-amber-50 border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>
+                Ditemukan data nilai untuk mapel <strong>{activeMapel?.nama}</strong> di{' '}
+                <strong>
+                  Tahun {otherPeriodWithGrades.tahunAjaran} • Semester{' '}
+                  {otherPeriodWithGrades.semester}
+                </strong>{' '}
+                (saat ini Anda membuka Tahun {selectedTahunAjaran} • Semester {selectedSemester}).
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTahunAjaran(otherPeriodWithGrades.tahunAjaran);
+                  setSelectedSemester(
+                    otherPeriodWithGrades.semester as '1 (Satu)' | '2 (Dua)'
+                  );
+                }}
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+              >
+                Buka Periode Tersebut
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!activeMapel) return;
+                  const fromTahun = otherPeriodWithGrades.tahunAjaran;
+                  const fromSem = otherPeriodWithGrades.semester;
+                  if (
+                    !confirm(
+                      `Pindahkan semua nilai mapel ${activeMapel.nama} di kelas ini dari Tahun ${fromTahun} (${fromSem}) ke Tahun ${selectedTahunAjaran} (${selectedSemester})?\n\nData di periode lama akan dipindahkan ke periode aktif saat ini.`
+                    )
+                  ) {
+                    return;
+                  }
+                  updateDb((prev) => {
+                    const nextList = [...prev.nilaiMapel];
+                    const toMove = nextList.filter(
+                      (n) =>
+                        n.mapelId === activeMapel.id &&
+                        n.kelasId === selectedKelasId &&
+                        n.tahunAjaran === fromTahun &&
+                        n.semester === fromSem
+                    );
+                    const remaining = nextList.filter(
+                      (n) =>
+                        !(
+                          n.mapelId === activeMapel.id &&
+                          n.kelasId === selectedKelasId &&
+                          n.tahunAjaran === fromTahun &&
+                          n.semester === fromSem
+                        )
+                    );
+                    for (const item of toMove) {
+                      const targetIdx = remaining.findIndex(
+                        (n) =>
+                          n.siswaId === item.siswaId &&
+                          n.mapelId === item.mapelId &&
+                          n.kelasId === item.kelasId &&
+                          n.tahunAjaran === selectedTahunAjaran &&
+                          n.semester === selectedSemester
+                      );
+                      const movedItem = {
+                        ...item,
+                        tahunAjaran: selectedTahunAjaran,
+                        semester: selectedSemester,
+                      };
+                      if (targetIdx >= 0) {
+                        const existing = remaining[targetIdx];
+                        remaining[targetIdx] = {
+                          ...existing,
+                          ...movedItem,
+                          nilaiTP: { ...existing.nilaiTP, ...movedItem.nilaiTP },
+                          nilaiKomponen: { ...existing.nilaiKomponen, ...movedItem.nilaiKomponen },
+                        };
+                      } else {
+                        remaining.push(movedItem);
+                      }
+                    }
+                    return { ...prev, nilaiMapel: remaining };
+                  });
+                  if (db.spreadsheetConfig?.autoSync && db.spreadsheetConfig?.webAppUrl) {
+                    setTimeout(() => {
+                      pushToGoogleSheets();
+                    }, 450);
+                  }
+                }}
+                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              >
+                Pindahkan Nilai ke {selectedTahunAjaran}
+              </button>
+            </div>
           </div>
         )}
 

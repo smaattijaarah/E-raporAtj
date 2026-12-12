@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   Sparkles,
   Edit3,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { Kelas, KKTPRange, MataPelajaran, ScoreColumnConfig, User } from '@/lib/types';
 import { getAvailableTahunAjaran } from '@/lib/studentUtils';
@@ -24,12 +25,43 @@ export function SettingsModule() {
     db,
     updateDb,
     resetDb,
+    selectedTahunAjaran,
     setSelectedTahunAjaran,
+    selectedSemester,
     setSelectedSemester,
+    pushToGoogleSheets,
   } = useApp();
   const [subTab, setSubTab] = useState<
     'sekolah' | 'mapel' | 'komponen' | 'kktp' | 'kelas-user' | 'spreadsheet'
   >('sekolah');
+
+  const allTahunOptions = Array.from(
+    new Set([
+      ...getAvailableTahunAjaran(db.school),
+      ...db.nilaiMapel.map((n) => n.tahunAjaran),
+      ...db.nilaiKokurikuler.map((n) => n.tahunAjaran),
+      ...db.nilaiEkskul.map((n) => n.tahunAjaran),
+      ...db.kehadiranCatatan.map((n) => n.tahunAjaran),
+      ...db.kokurikulerConfigs.map((n) => n.tahunAjaran),
+    ])
+  )
+    .filter(Boolean)
+    .sort();
+
+  const [migFromTahun, setMigFromTahun] = useState<string>(
+    allTahunOptions.find((t) => t !== selectedTahunAjaran) || selectedTahunAjaran || '2024/2025'
+  );
+  const [migFromSem, setMigFromSem] = useState<'1 (Satu)' | '2 (Dua)'>(
+    selectedSemester || '1 (Satu)'
+  );
+  const [migToTahun, setMigToTahun] = useState<string>(
+    selectedTahunAjaran || db.school.tahunAjaranAktif || '2025/2026'
+  );
+  const [migToSem, setMigToSem] = useState<'1 (Satu)' | '2 (Dua)'>(
+    selectedSemester || '1 (Satu)'
+  );
+  const [migKelasId, setMigKelasId] = useState<string>('ALL');
+  const [migStatus, setMigStatus] = useState<string>('');
   const [newMapel, setNewMapel] = useState({
     kode: '',
     nama: '',
@@ -558,6 +590,245 @@ export function SettingsModule() {
                 <option value="2 (Dua)">2 (Dua)</option>
               </select>
             </div>
+            {(() => {
+              const matchPeriod = (item: {
+                kelasId: string;
+                tahunAjaran: string;
+                semester: string;
+              }) =>
+                item.tahunAjaran === migFromTahun &&
+                item.semester === migFromSem &&
+                (migKelasId === 'ALL' || item.kelasId === migKelasId);
+
+              const cntMapel = db.nilaiMapel.filter(matchPeriod).length;
+              const cntKoku = db.nilaiKokurikuler.filter(matchPeriod).length;
+              const cntEkskul = db.nilaiEkskul.filter(matchPeriod).length;
+              const cntKehadiran = db.kehadiranCatatan.filter(matchPeriod).length;
+              const cntKokuCfg = db.kokurikulerConfigs.filter(matchPeriod).length;
+              const totalMatch = cntMapel + cntKoku + cntEkskul + cntKehadiran + cntKokuCfg;
+              const samePeriod = migFromTahun === migToTahun && migFromSem === migToSem;
+
+              const handleMigratePeriod = () => {
+                if (samePeriod || totalMatch === 0) return;
+                const kelasLabel =
+                  migKelasId === 'ALL'
+                    ? 'SEMUA KELAS'
+                    : db.kelasList.find((k) => k.id === migKelasId)?.nama || migKelasId;
+                if (
+                  !confirm(
+                    `Pindahkan ${totalMatch} data penilaian (${kelasLabel}) dari Tahun ${migFromTahun} Semester ${migFromSem} ke Tahun ${migToTahun} Semester ${migToSem}?\n\nRincian:\n• Nilai Mapel: ${cntMapel}\n• Kokurikuler: ${cntKoku + cntKokuCfg}\n• Ekstrakurikuler: ${cntEkskul}\n• Kehadiran & Catatan: ${cntKehadiran}\n\nData di periode asal akan dipindahkan ke periode tujuan.`
+                  )
+                ) {
+                  return;
+                }
+
+                const migrateCollection = <
+                  T extends { kelasId: string; tahunAjaran: string; semester: string },
+                >(
+                  list: T[],
+                  getKey: (item: T) => string,
+                  mergeItems: (existing: T, moved: T) => T
+                ): T[] => {
+                  const toMove = list.filter(matchPeriod);
+                  const remaining = list.filter((item) => !matchPeriod(item));
+                  for (const item of toMove) {
+                    const moved = {
+                      ...item,
+                      tahunAjaran: migToTahun,
+                      semester: migToSem,
+                    };
+                    const movedKey = getKey(moved);
+                    const idx = remaining.findIndex((r) => getKey(r) === movedKey);
+                    if (idx >= 0) {
+                      remaining[idx] = mergeItems(remaining[idx], moved);
+                    } else {
+                      remaining.push(moved);
+                    }
+                  }
+                  return remaining;
+                };
+
+                updateDb((prev) => ({
+                  ...prev,
+                  nilaiMapel: migrateCollection(
+                    prev.nilaiMapel,
+                    (n) => `${n.siswaId}__${n.mapelId}__${n.kelasId}__${n.tahunAjaran}__${n.semester}`,
+                    (existing, moved) => ({
+                      ...existing,
+                      ...moved,
+                      nilaiTP: { ...existing.nilaiTP, ...moved.nilaiTP },
+                      nilaiKomponen: { ...existing.nilaiKomponen, ...moved.nilaiKomponen },
+                    })
+                  ),
+                  nilaiKokurikuler: migrateCollection(
+                    prev.nilaiKokurikuler,
+                    (n) => `${n.siswaId}__${n.kelasId}__${n.tahunAjaran}__${n.semester}`,
+                    (existing, moved) => ({
+                      ...existing,
+                      ...moved,
+                      nilaiSubdimensi: { ...existing.nilaiSubdimensi, ...moved.nilaiSubdimensi },
+                    })
+                  ),
+                  nilaiEkskul: migrateCollection(
+                    prev.nilaiEkskul,
+                    (n) => `${n.siswaId}__${n.kelasId}__${n.tahunAjaran}__${n.semester}`,
+                    (existing, moved) => ({
+                      ...existing,
+                      ...moved,
+                      nilaiEkskul: { ...existing.nilaiEkskul, ...moved.nilaiEkskul },
+                      ekskulDiikuti: { ...existing.ekskulDiikuti, ...moved.ekskulDiikuti },
+                    })
+                  ),
+                  kehadiranCatatan: migrateCollection(
+                    prev.kehadiranCatatan,
+                    (n) => `${n.siswaId}__${n.kelasId}__${n.tahunAjaran}__${n.semester}`,
+                    (existing, moved) => ({ ...existing, ...moved })
+                  ),
+                  kokurikulerConfigs: migrateCollection(
+                    prev.kokurikulerConfigs,
+                    (n) => `${n.kelasId}__${n.tahunAjaran}__${n.semester}`,
+                    (existing, moved) => ({ ...existing, ...moved })
+                  ),
+                }));
+
+                setSelectedTahunAjaran(migToTahun);
+                setSelectedSemester(migToSem);
+                setMigStatus(
+                  `Berhasil memindahkan ${totalMatch} data ke Tahun ${migToTahun} (${migToSem}).`
+                );
+
+                if (db.spreadsheetConfig?.autoSync && db.spreadsheetConfig?.webAppUrl) {
+                  setTimeout(() => {
+                    pushToGoogleSheets();
+                  }, 450);
+                }
+              };
+
+              return (
+                <div className="md:col-span-3 p-4 rounded-xl bg-amber-50/80 border border-amber-200 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <ArrowRightLeft className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="text-sm font-bold text-amber-950">
+                        Perbaiki / Pindahkan Tahun Ajaran &amp; Semester Data Nilai
+                      </h4>
+                      <p className="text-xs text-amber-800 mt-0.5">
+                        Gunakan fitur ini jika Anda atau guru terlanjur menginput nilai di Tahun Ajaran / Semester yang salah. Mengubah kolom Tahun Ajaran langsung di Google Spreadsheet tidak mengubah data aplikasi — gunakan alat ini agar aplikasi &amp; Spreadsheet ikut berpindah dengan rapi.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                        Dari Tahun Ajaran
+                      </label>
+                      <select
+                        value={migFromTahun}
+                        onChange={(e) => {
+                          setMigFromTahun(e.target.value);
+                          setMigStatus('');
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold"
+                      >
+                        {allTahunOptions.map((ta) => (
+                          <option key={ta} value={ta}>
+                            {ta}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                        Dari Semester
+                      </label>
+                      <select
+                        value={migFromSem}
+                        onChange={(e) => {
+                          setMigFromSem(e.target.value as '1 (Satu)' | '2 (Dua)');
+                          setMigStatus('');
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold"
+                      >
+                        <option value="1 (Satu)">1 (Satu)</option>
+                        <option value="2 (Dua)">2 (Dua)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                        Ke Tahun Ajaran
+                      </label>
+                      <select
+                        value={migToTahun}
+                        onChange={(e) => {
+                          setMigToTahun(e.target.value);
+                          setMigStatus('');
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold"
+                      >
+                        {allTahunOptions.map((ta) => (
+                          <option key={ta} value={ta}>
+                            {ta}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                        Ke Semester
+                      </label>
+                      <select
+                        value={migToSem}
+                        onChange={(e) => {
+                          setMigToSem(e.target.value as '1 (Satu)' | '2 (Dua)');
+                          setMigStatus('');
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold"
+                      >
+                        <option value="1 (Satu)">1 (Satu)</option>
+                        <option value="2 (Dua)">2 (Dua)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                        Filter Kelas
+                      </label>
+                      <select
+                        value={migKelasId}
+                        onChange={(e) => {
+                          setMigKelasId(e.target.value);
+                          setMigStatus('');
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold"
+                      >
+                        <option value="ALL">Semua Kelas</option>
+                        {db.kelasList.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.nama}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="text-xs text-amber-900">
+                      Ditemukan <strong>{totalMatch}</strong> data di periode asal (Mapel: {cntMapel}, Kokurikuler: {cntKoku + cntKokuCfg}, Ekskul: {cntEkskul}, Kehadiran: {cntKehadiran}).
+                      {migStatus && (
+                        <span className="ml-2 font-semibold text-emerald-700">{migStatus}</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={samePeriod || totalMatch === 0}
+                      onClick={handleMigratePeriod}
+                      className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 transition"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                      Pindahkan Semua Data Periode Ini
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="md:col-span-3 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 {db.school.logoSekolah ? (
