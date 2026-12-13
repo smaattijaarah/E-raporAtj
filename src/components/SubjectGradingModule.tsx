@@ -40,6 +40,8 @@ export function SubjectGradingModule() {
     currentUser,
     syncLatestData,
     syncingSheets,
+    hasPendingSync,
+    saveAndSyncNow,
     saving,
     lastSaved,
     pushToGoogleSheets,
@@ -533,6 +535,18 @@ export function SubjectGradingModule() {
             >
               <Upload className="w-3.5 h-3.5" /> Import Excel
             </button>
+            {hasPendingSync && db.spreadsheetConfig?.webAppUrl && (
+              <button
+                type="button"
+                onClick={() => saveAndSyncNow()}
+                disabled={syncingSheets}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                title="Simpan & kirim nilai yang baru diinput ke Google Spreadsheet sekarang"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {syncingSheets ? 'Menyinkronkan...' : 'Simpan ke Spreadsheet'}
+              </button>
+            )}
             <button
               onClick={() => syncLatestData()}
               disabled={syncingSheets}

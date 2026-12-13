@@ -36,6 +36,7 @@ import {
   CloudUpload,
   GraduationCap,
   RefreshCw,
+  Save,
 } from 'lucide-react';
 
 interface NavItem {
@@ -52,6 +53,7 @@ export default function HomePage() {
     loading,
     saving,
     syncingSheets,
+    hasPendingSync,
     lastSaved,
     currentUser,
     selectedKelasId,
@@ -61,6 +63,7 @@ export default function HomePage() {
     setSelectedTahunAjaran,
     setSelectedSemester,
     logout,
+    saveAndSyncNow,
     syncLatestData,
   } = useApp();
 
@@ -463,6 +466,24 @@ export default function HomePage() {
               </select>
             </div>
 
+            {hasPendingSync && db.spreadsheetConfig?.webAppUrl && (
+              <button
+                onClick={() => {
+                  saveAndSyncNow();
+                }}
+                disabled={syncingSheets}
+                title="Kirim semua perubahan yang baru diinput ke Google Spreadsheet sekarang"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold transition active:scale-95 cursor-pointer shadow-xs"
+              >
+                {syncingSheets ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                <span>{syncingSheets ? 'Menyinkronkan...' : 'Simpan & Sinkronkan'}</span>
+              </button>
+            )}
+
             <button
               onClick={() => {
                 syncLatestData();
@@ -485,6 +506,31 @@ export default function HomePage() {
             </button>
           </div>
         </header>
+
+        {/* Bar Pengingat Simpan & Sinkronkan (Opsi 2: Simpan Manual + Auto-Sync Cadangan 30 detik) */}
+        {hasPendingSync && db.spreadsheetConfig?.webAppUrl && (
+          <div className="print:hidden bg-amber-50 border-b border-amber-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span>
+                <strong>Perubahan belum dikirim ke Spreadsheet</strong> (sudah tersimpan aman di browser; cadangan otomatis berjalan setelah 30 detik jeda).
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => saveAndSyncNow()}
+              disabled={syncingSheets}
+              className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              {syncingSheets ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>{syncingSheets ? 'Menyinkronkan...' : 'Simpan & Sinkronkan Sekarang'}</span>
+            </button>
+          </div>
+        )}
 
         {/* Main Content Workspace */}
         <main className="flex-1 p-4 md:p-5 overflow-x-hidden print:p-0 print:overflow-visible">

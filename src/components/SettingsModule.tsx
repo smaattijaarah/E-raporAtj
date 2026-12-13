@@ -861,7 +861,33 @@ export function SettingsModule() {
                       if (!file) return;
                       const reader = new FileReader();
                       reader.onload = () => {
-                        handleSchoolChange('logoSekolah', reader.result as string);
+                        const rawUrl = reader.result as string;
+                        const img = new Image();
+                        img.onload = () => {
+                          const maxDim = 240;
+                          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                          const w = Math.max(1, Math.round(img.width * scale));
+                          const h = Math.max(1, Math.round(img.height * scale));
+                          const canvas = document.createElement('canvas');
+                          canvas.width = w;
+                          canvas.height = h;
+                          const ctx = canvas.getContext('2d');
+                          if (ctx) {
+                            ctx.drawImage(img, 0, 0, w, h);
+                            const compressedPng = canvas.toDataURL('image/png');
+                            const compressedWebp = canvas.toDataURL('image/webp', 0.8);
+                            const chosen =
+                              compressedWebp.startsWith('data:image/webp') &&
+                              compressedWebp.length < compressedPng.length
+                                ? compressedWebp
+                                : compressedPng;
+                            handleSchoolChange('logoSekolah', chosen);
+                          } else {
+                            handleSchoolChange('logoSekolah', rawUrl);
+                          }
+                        };
+                        img.onerror = () => handleSchoolChange('logoSekolah', rawUrl);
+                        img.src = rawUrl;
                       };
                       reader.readAsDataURL(file);
                     }}
